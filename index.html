@@ -191,6 +191,12 @@ dialog label{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--mut
 dialog label input,dialog label select,dialog label textarea{color:var(--ink);font-weight:400}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .days{display:flex;gap:4px;flex-wrap:wrap}.days label{display:block}.days input{position:absolute;opacity:0}.days span{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:40px;border:1px solid var(--line);border-radius:99px;font-weight:700;cursor:pointer;color:var(--ink)}.days input:checked+span{background:var(--navy);color:#fff;border-color:var(--navy)}.days input:focus-visible+span{outline:3px solid var(--y)}
+dialog .olist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;max-height:230px;overflow:auto;padding:2px}
+dialog .olist label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px;color:var(--ink);cursor:pointer;min-height:44px}
+dialog .olist label:has(input:checked){border-color:var(--blue);background:var(--blubg)}
+dialog .olist input{width:18px;height:18px;min-height:0;flex:none}dialog .olist small{display:block;color:var(--mut);font-weight:400;font-size:11px}
+.ohead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;color:var(--mut)}.ohead b{color:var(--ink)}
+.gone td{opacity:.6}
 dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--ink);font-size:14px}.chk input{width:20px;height:20px;min-height:0}
 .prow{display:grid;grid-template-columns:minmax(0,1fr) 110px 44px;gap:8px;align-items:center}
 .dfoot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center}
@@ -239,7 +245,12 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
   <label>Details<textarea id="fNotes" maxlength="1000" placeholder="Context, links, expected output"></textarea></label>
   <div class="row2">
     <label>Department<select id="fDept"></select></label>
-    <label>Task owner<select id="fOwner"></select></label>
+    <div class="note" style="align-self:end">Pick “All team” to choose from everyone in the company.</div>
+  </div>
+  <div style="display:grid;gap:8px">
+    <div class="ohead"><span>Task owners</span><b id="fOwnN"></b><span class="grow"></span><button type="button" class="sm" id="fAll">Select all</button><button type="button" class="sm" id="fNone">Clear</button></div>
+    <div class="olist" id="fOwners"></div>
+    <div class="note" id="fGrpNote">Pick more than one person to make it a team task. Each person gets their own copy to complete, so the scorecard stays fair.</div>
   </div>
   <div class="row2">
     <label>Nature of task<select id="fRep"><option value="none">One-time task</option><option value="daily">Repeats daily</option><option value="weekly">Repeats weekly, on chosen days</option><option value="monthly">Repeats monthly, on a date</option></select></label>
@@ -263,11 +274,24 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
   <div class="dfoot"><button type="button" id="pAdd" class="sm">Add a day</button><span class="hrs" id="pTot"></span></div>
   <div class="dfoot"><span></span><span style="display:flex;gap:8px"><button type="button" id="pCancel">Cancel</button><button class="pri">Save plan</button></span></div>
 </form></dialog>
+<dialog id="mdlg"><form id="mfrm" method="dialog">
+  <h2 id="mT">Add a person</h2>
+  <div class="row2">
+    <label>Name<input id="mName" required maxlength="40" placeholder="First name"></label>
+    <label>Role<input id="mRole" maxlength="60" placeholder="e.g. Growth Associate"></label>
+  </div>
+  <label>Slack member ID (optional)<input id="mSlack" maxlength="20" placeholder="U0123ABCD"></label>
+  <div class="note">In Slack, open their profile, click the three dots, then Copy member ID. Without it, they get no Slack message when given a task.</div>
+  <div class="ohead">Departments</div>
+  <div class="olist" id="mDepts"></div>
+  <div class="note">Everyone is also in “All team”.</div>
+  <div class="dfoot"><span></span><span style="display:flex;gap:8px"><button type="button" id="mCancel">Cancel</button><button class="pri">Save person</button></span></div>
+</form></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script>
 {
 const APP_URL='https://claude.ai/artifact/MDLBHWqD31x1RmfcifruAf';
-const PEOPLE=[
+const DEF_PEOPLE=[
  {k:'nikhil',n:'Nikhil',r:'CEO',s:'U075SV4NGSW'},
  {k:'simar',n:'Simar',r:'Co-Founder and CMO',s:'U075SV4TVUJ'},
  {k:'simran',n:'Simran',r:'Head of Program',s:'U0765KDCWRX'},
@@ -278,7 +302,7 @@ const PEOPLE=[
  {k:'ankit',n:'Ankit',r:'Editor',s:'U086HRY9A12'},
  {k:'shivam',n:'Shivam',r:'Editor',s:'U0CJCBKEVQW'},
  {k:'aastha',n:'Aastha',r:'Program Manager',s:'U0AEQ142A00'},
- {k:'jahnvi',n:'Jahnvi',r:'Program Associate',s:''},
+ {k:'jahnvi',n:'Janvi',r:'Program Associate',s:'U0BS05U6TR8'},
  {k:'aditi',n:'Aditi',r:'Head, Admissions',s:'U0A11L1LH5G'},
  {k:'shreya',n:'Shreya',r:'Senior Associate, Admissions',s:'U0BK2N1BQCU'},
  {k:'rishabh',n:'Rishabh',r:'Senior Associate, Admissions',s:'U0CF5DJPNUS'},
@@ -286,7 +310,7 @@ const PEOPLE=[
  {k:'stuti',n:'Stuti',r:"Founder's Office, Partnerships",s:'U0C1G74APSR'},
  {k:'ananya',n:'Ananya',r:'Finance Lead',s:'U0C9Z9Z5S1W'},
  {k:'lokesh',n:'Lokesh',r:'AI Program Manager',s:'U0CFX96HKFD'}];
-const DM={
+const DEF_DM={
  'Leadership':['nikhil','simar','simran'],
  'Marketing':['simar','suhana','hiya','amit','ankit','shivam','utkarsh'],
  'Program':['simran','aastha','jahnvi','utkarsh'],
@@ -295,8 +319,20 @@ const DM={
  'Placements':['stuti','utkarsh'],
  'Finance':['ananya','utkarsh'],
  'AI Systems':['lokesh','utkarsh']};
-const ALLD=Object.keys(DM);
-const P=Object.fromEntries(PEOPLE.map(p=>[p.k,p]));
+const ALLTEAM='All team';
+let PEOPLE=[], ACT=[], DM={}, ALLD=[], P={};
+function setTeam(c){
+  const ppl=(c&&Array.isArray(c.people)&&c.people.length?c.people:DEF_PEOPLE).filter(p=>p&&p.k&&p.n);
+  const dm=(c&&c.depts&&typeof c.depts==='object')?c.depts:DEF_DM;
+  PEOPLE=ppl.map(p=>({k:String(p.k),n:String(p.n),r:String(p.r||''),s:String(p.s||''),gone:!!p.gone,was:Array.isArray(p.was)?p.was:[]}));
+  P=Object.fromEntries(PEOPLE.map(p=>[p.k,p]));
+  ACT=PEOPLE.filter(p=>!p.gone);
+  DM={}; for(const [d,ks] of Object.entries(dm)){if(d!==ALLTEAM&&Array.isArray(ks))DM[d]=ks.filter(k=>P[k]&&!P[k].gone)}
+  DM[ALLTEAM]=ACT.map(p=>p.k);
+  ALLD=Object.keys(DM);
+}
+setTeam(null);
+const realD=k=>ALLD.filter(d=>d!==ALLTEAM&&DM[d].includes(k));
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -358,6 +394,7 @@ function current(t){
   c.missed=occ(t,addD(t0,-30),addD(t0,-1)).filter(x=>!(t.doneDates||{})[x]).length;
   return c;
 }
+const groupOf=t=>t.group?[...tasks.values()].filter(x=>x.group===t.group):[tasks.get(t.id)||t];
 const all=()=>[...tasks.values()].filter(t=>P[t.owner]&&t.due&&DM[t.dept]);
 const rows=()=>all().map(current);
 
@@ -392,6 +429,7 @@ async function del(id){
 function goLocal(){
   if(mode!=='loading')return; mode='local';
   try{(JSON.parse(ls.get('ctd.tasks')||'[]')).forEach(t=>tasks.set(t.id,t))}catch(e){}
+  try{const c=JSON.parse(ls.get('ctd.team')||'null');if(c)setTeam(c)}catch(e){}
   render();
 }
 const timer=setTimeout(goLocal,10000);
@@ -400,9 +438,14 @@ const timer=setTimeout(goLocal,10000);
   try{const c=window.claude; db=c&&c.use?await c.use('db'):null}catch(e){db=null}
   if(!db){clearTimeout(timer);goLocal();return}
   try{usr=await window.claude.use('user');uid=usr?await usr.id():null;admin=usr?((await usr.canEdit())??false):false}catch(e){usr=null}
+  db.collection('config').onSnapshot(snap=>{
+    const d=snap.docs.find(x=>x.id==='team'); setTeam(d?d.data():null);
+    claimed=uid?members.get(uid)||null:null; if(claimed&&P[claimed].gone)claimed=null;
+    render();
+  },()=>{});
   db.collection('members').onSnapshot(snap=>{
-    members=new Map(); snap.docs.forEach(d=>{const v=d.data(); if(v&&P[v.person])members.set(d.id,v.person)});
-    claimed=uid?members.get(uid)||null:null;
+    members=new Map(); snap.docs.forEach(d=>{const v=d.data(); if(v&&v.person)members.set(d.id,v.person)});
+    claimed=uid?members.get(uid)||null:null; if(claimed&&(!P[claimed]||P[claimed].gone))claimed=null;
     if(claimed&&!admin)me=claimed;
     if(claimed&&admin&&!ls.get('ctd.viewas'))me=claimed;
     render();
@@ -414,22 +457,30 @@ const timer=setTimeout(goLocal,10000);
   },()=>{clearTimeout(timer);db=null;goLocal()});
 })();
 
+async function saveTeam(){
+  const cfg={people:PEOPLE,depts:Object.fromEntries(Object.entries(DM).filter(([d])=>d!==ALLTEAM)),at:today()};
+  setTeam(JSON.parse(JSON.stringify(cfg))); render();
+  if(!db){ls.set('ctd.team',JSON.stringify(cfg));return true}
+  try{await db.doc('config/team').set(cfg);return true}catch(e){toast('Could not save the team list. Only the page owner can change it.');return false}
+}
+
 /* ---------- Slack ---------- */
-async function notify(t){
-  const p=P[t.owner];
-  if(!p.s){toast(`${p.n} has no Slack account linked here, so no message was sent.`);await patch(t.id,{slack:'none'});return}
+async function notify(t,quiet){
+  const p=P[t.owner], say=m=>{if(!quiet)toast(m)};
+  if(!p.s){say(`${p.n} has no Slack account linked here, so no message was sent.`);await patch(t.id,{slack:'none'});return 'none'}
   let mcp=null; try{mcp=await window.claude.use('mcp')}catch(e){}
-  if(!mcp){toast('Slack is not available in this view, so no message was sent.');await patch(t.id,{slack:'failed'});return}
+  if(!mcp){say('Slack is not available in this view, so no message was sent.');await patch(t.id,{slack:'failed'});return 'Slack is not available in this view.'}
   const lines=[`**${nm(t.by)}** has allocated you a task on the Company task dashboard.`,'',`**${t.title}**`];
   if(t.notes)lines.push(t.notes);
+  if(t.group){const n=groupOf(t).length;if(n>1)lines.push('',`This is a team task: ${n} people each have their own copy.`)}
   lines.push('',`Department: ${t.dept}`,isRec(t)?`Repeats: ${repLabel(t.rep)} (starting ${fmtL(t.due)})`:`Deadline: ${fmtL(t.due)}`,'',`Open the dashboard: ${APP_URL}`);
   try{
     await mcp.callTool('Slack','slack_send_message',{channel_id:p.s,message:lines.join('\n')});
-    await patch(t.id,{slack:'sent'}); toast(`Slack message sent to ${p.n}`);
+    await patch(t.id,{slack:'sent'}); say(`Slack message sent to ${p.n}`); return 'sent';
   }catch(e){
     const c=e&&e.code;
     const why=c==='server_not_connected'?'Slack is not connected to your Claude account. Connect it in claude.ai Settings, Connectors.':c==='needs_reauth'?'Reconnect Slack in claude.ai Settings, Connectors.':(c==='approval_required'||c==='not_in_manifest'||c==='blocked_by_policy')?'Slack messages were not allowed for this page.':c==='server_unavailable'||c==='upstream_error'?'Slack did not answer. The message may or may not have gone through.':'The Slack message did not go through.';
-    await patch(t.id,{slack:'failed'}); toast(why);
+    await patch(t.id,{slack:'failed'}); say(why); return why;
   }
 }
 
@@ -457,7 +508,7 @@ const av=(k,s)=>`<span class="av${s?' s':''}" style="background:${AVC[PEOPLE.fin
 const sec=(icon,title,sub,right)=>`<div class="sh"><span class="tile">${ic(icon,20)}</span><div class="grow"><h2>${title}</h2>${sub?`<p>${sub}</p>`:''}</div>${right||''}</div>`;
 const NAV=[['My work',[['home','My dashboard','home'],['mine','Allocated to me','inbox'],['byme','Allocated by me','send']]],
  ['Calendars',[['mycal','My tasks calendar','cal'],['bycal','Tasks allocated','calok']]],
- ['Company',[['board','Company overview','grid'],['scorecard','Monthly scorecard','chart'],['team','Team logins','users']]]];
+ ['Company',[['board','Company overview','grid'],['scorecard','Monthly scorecard','chart'],['team','Team and logins','users']]]];
 const LABEL=Object.fromEntries(NAV.flatMap(g=>g[1]).map(x=>[x[0],x[1]]));
 let nudgeOff=false, expand1=false, expand2=false;
 
@@ -475,6 +526,7 @@ function rowHtml(t,col){
   const s=stage(t), meta=[];
   if(col!=='by'&&t.by)meta.push(t.by===t.owner?'Self-assigned':`From ${esc(nm(t.by))}`);
   if(col==='by'&&t.by&&t.by!==t.owner)meta.push(`From ${esc(nm(t.by))}`);
+  if(t.group){const g=groupOf(t);if(g.length>1)meta.push(`<span class="tag">${ic('users',11)} Team task</span>${g.length} people${isRec(t)?'':`, ${g.filter(x=>x.done).length} done`}`)}
   if(isRec(t))meta.push(`<span class="tag">${ic('repeat',11)} Repeats</span>${esc(repLabel(t.rep))}`);
   if(t.missed)meta.push(`${t.missed} missed in 30 days`);
   const ph=planTotal(t); if(ph)meta.push(`${hrs(ph)} planned`);
@@ -547,8 +599,8 @@ function board(){
   kpis(sub);
   const s=q.trim().toLowerCase();
   const f=rs.filter(t=>(dept==='All'||t.dept===dept)&&(personF==='all'||t.owner===personF)&&(byF==='all'||t.by===byF)&&(stageF==='all'||stage(t)===stageF)&&(!s||(t.title+' '+(t.notes||'')).toLowerCase().includes(s)));
-  const ppl=dept==='All'?PEOPLE:DM[dept].map(k=>P[k]);
-  let h=`<div class="fpanel"><div class="frow"><input id="qs" type="search" placeholder="Search tasks /" value="${esc(q)}" aria-label="Search"><select id="pf" aria-label="Owner"><option value="all">Any owner</option>${ppl.map(p=>`<option value="${p.k}" ${p.k===personF?'selected':''}>Owner: ${p.n}</option>`).join('')}</select><select id="bf" aria-label="Allocated by"><option value="all">Allocated by anyone</option>${PEOPLE.map(p=>`<option value="${p.k}" ${p.k===byF?'selected':''}>By ${p.n}</option>`).join('')}</select></div>
+  const ppl=dept==='All'?ACT:DM[dept].map(k=>P[k]);
+  let h=`<div class="fpanel"><div class="frow"><input id="qs" type="search" placeholder="Search tasks /" value="${esc(q)}" aria-label="Search"><select id="pf" aria-label="Owner"><option value="all">Any owner</option>${ppl.map(p=>`<option value="${p.k}" ${p.k===personF?'selected':''}>Owner: ${p.n}</option>`).join('')}</select><select id="bf" aria-label="Allocated by"><option value="all">Allocated by anyone</option>${ACT.map(p=>`<option value="${p.k}" ${p.k===byF?'selected':''}>By ${p.n}</option>`).join('')}</select></div>
   <div class="chips">${['All',...ALLD].map(d=>`<button data-dept="${d}" class="${d===dept?'on':''}">${d==='All'?'All departments':d}</button>`).join('')}</div>
   <div class="chips">${[['all','All stages'],...Object.entries(STAGE).map(([k,v])=>[k,v[0]])].map(([k,v])=>`<button data-stage="${k}" class="${k===stageF?'on':''}">${v}</button>`).join('')}</div></div>`;
   let any=false;
@@ -562,7 +614,7 @@ function board(){
 }
 function mine(){
   const rs=rows().filter(t=>t.owner===me);
-  hero(`Allocated to me · ${esc(P[me].r)}`,`On <em>${esc(nm(me))}’s</em> plate`,`Everything allocated to you across ${ALLD.filter(d=>DM[d].includes(me)).join(', ')||'the company'}, grouped by stage.`,`<button class="ybtn" data-a="new">${ic('plus',16)} Add task</button>`);
+  hero(`Allocated to me · ${esc(P[me].r)}`,`On <em>${esc(nm(me))}’s</em> plate`,`Everything allocated to you across ${realD(me).join(', ')||'the company'}, grouped by stage.`,`<button class="ybtn" data-a="new">${ic('plus',16)} Add task</button>`);
   kpis(rs);
   let h=sec('bolt','Today','Hours you planned for today.')+todayFocus();
   if(!rs.length)return h+card(`<div class="empty">Nothing allocated to ${esc(nm(me))} yet.</div>`);
@@ -644,7 +696,7 @@ function stats(list){
 function scorecard(){
   const months=[5,4,3,2,1,0].map(i=>addM(month,-i));
   const ex=expand(months[0]+'-01',mEnd(month)).filter(t=>scDept==='All'||t.dept===scDept);
-  const ppl=!boss()?[P[me]]:scDept==='All'?PEOPLE:DM[scDept].map(k=>P[k]);
+  const ppl=!boss()?[P[me]]:scDept==='All'?ACT:DM[scDept].map(k=>P[k]);
   const inM=ex.filter(x=>x.due.slice(0,7)===month&&ppl.some(p=>p.k===x.owner)), S=stats(inM);
   hero(`Monthly scorecard · ${!boss()?esc(nm(me)):scDept==='All'?'whole company':scDept}`,`How ${!boss()?'I':'the team'} did, <em>${monthName(month)}</em>`,'Tasks whose deadline falls in the month; each date of a repeating task counts once. On-time rate = done on or before the deadline ÷ tasks already due.',`<input id="mf" type="month" value="${month}" aria-label="Month" style="border-radius:99px;background:#fff;color:#0b0f35;border:0">`);
   band([[S.n,'Allocated'],[S.ok,'Done on time','good'],[S.late,'Done late','y'],[S.miss,'Missed, still open',S.miss?'bad':''],[S.open,'Open, on track'],[S.eff===null?'–':S.eff+'%','On-time rate',S.eff===null?'':S.eff>=80?'good':S.eff<50?'bad':'y']]);
@@ -660,10 +712,13 @@ function scorecard(){
 }
 function team(){
   const byP={}; members.forEach((p,u)=>(byP[p]=byP[p]||[]).push(u));
-  const linked=PEOPLE.filter(p=>byP[p.k]).length;
-  hero('Team logins',`Who’s <em>signed in</em>`,'Each person signs in with their own Claude account and picks their dashboard once. Share this page with them from the Share menu so they can add and update tasks. Only you see this list.');
-  band([[linked,'Signed in','good'],[PEOPLE.length-linked,'Not yet'],[PEOPLE.filter(p=>p.s).length,'Linked to Slack'],[PEOPLE.filter(p=>!p.s).length,'No Slack ID','y']]);
-  let h=sec('users','Team',`${PEOPLE.length} people`)+card(`<table class="stack"><thead><tr><th>Person</th><th>Departments</th><th>Signed in as</th><th>Slack</th><th></th></tr></thead><tbody>${PEOPLE.map(p=>{const us=byP[p.k]||[];return `<tr><td><div class="own">${av(p.k,1)}<span><b>${p.n}’s Dashboard</b><small>${esc(p.r)}</small></span></div></td><td>${ALLD.filter(d=>DM[d].includes(p.k)).join(', ')}</td><td>${us.length?us.map(u=>`<span class="pill p-ok" data-uid="${esc(u)}">Linked account</span>`).join(' '):'<span class="pill p-al">Not signed in yet</span>'}</td><td>${p.s?'<span class="pill p-ok">Linked</span>':'<span class="pill p-late">Not found</span>'}</td><td><div class="acts">${us.map(u=>`<button class="sm" data-a="unlink" data-u="${esc(u)}">Unlink</button>`).join('')}</div></td></tr>`}).join('')}</tbody></table>`);
+  const linked=ACT.filter(p=>byP[p.k]).length, gone=PEOPLE.filter(p=>p.gone), rs=rows();
+  const openN=k=>rs.filter(t=>t.owner===k&&!t.done).length;
+  hero('Team and logins',`Who’s <em>on the team</em>`,'Add people, change their departments or Slack ID, and remove people who have left. Each person signs in with their own Claude account and picks their dashboard once. Only you see this page.',`<button class="ybtn" data-a="addperson">${ic('plus',16)} Add person</button>`);
+  band([[ACT.length,'People'],[linked,'Signed in','good'],[ACT.length-linked,'Not yet'],[ACT.filter(p=>p.s).length,'Linked to Slack'],[ACT.filter(p=>!p.s).length,'No Slack ID','y']]);
+  const self=mode==='shared'&&uid?claimed:me;
+  let h=sec('users','Team',`${ACT.length} people`)+card(`<table class="stack"><thead><tr><th>Person</th><th>Departments</th><th>Signed in as</th><th>Slack</th><th></th></tr></thead><tbody>${ACT.map(p=>{const us=byP[p.k]||[];return `<tr><td><div class="own">${av(p.k,1)}<span><b>${esc(p.n)}’s Dashboard</b><small>${esc(p.r)}</small></span></div></td><td>${realD(p.k).join(', ')||'<span class="note">All team only</span>'}</td><td>${mode!=='shared'?'<span class="note">Shared mode only</span>':us.length?us.map(u=>`<span class="pill p-ok" data-uid="${esc(u)}">Linked account</span>`).join(' '):'<span class="pill p-al">Not signed in yet</span>'}</td><td>${p.s?'<span class="pill p-ok">Linked</span>':'<span class="pill p-late">No ID</span>'}</td><td><div class="acts"><button class="sm" data-a="editperson" data-k="${esc(p.k)}">Edit</button>${p.k===self?'':`<button class="sm" data-a="rmperson" data-k="${esc(p.k)}">Remove</button>`}${us.map(u=>`<button class="sm" data-a="unlink" data-u="${esc(u)}">Unlink</button>`).join('')}</div></td></tr>`}).join('')}</tbody></table>`);
+  if(gone.length)h+=sec('users','Removed',`${gone.length} ${gone.length>1?'people':'person'}. Their past tasks stay in the records and scorecard history.`)+card(`<table class="stack"><thead><tr><th>Person</th><th>Was in</th><th>Open tasks</th><th></th></tr></thead><tbody>${gone.map(p=>`<tr class="gone"><td><div class="own">${av(p.k,1)}<span><b>${esc(p.n)}</b><small>${esc(p.r)}</small></span></div></td><td>${esc((p.was||[]).join(', '))}</td><td>${openN(p.k)}</td><td><div class="acts"><button class="sm" data-a="restoreperson" data-k="${esc(p.k)}">Restore</button></div></td></tr>`).join('')}</tbody></table>`);
   setTimeout(async()=>{if(!usr)return;try{const ps=await usr.profiles([...members.keys()]);document.querySelectorAll('[data-uid]').forEach(el=>{const x=ps&&ps[el.dataset.uid];el.textContent=(x&&x.name)||'Linked account'})}catch(e){}},0);
   return h;
 }
@@ -671,7 +726,7 @@ function signin(){
   const taken=new Set([...members.entries()].filter(([u])=>u!==uid).map(([,p])=>p));
   hero('HiveSchool · Company tasks',`Choose your <em>dashboard</em>`,'Pick your name once. It links your Claude account to your dashboard, so you always land on your own tasks. Names already linked to someone else are greyed out; ask Nikhil to unlink one if it is wrong.');
   $('#kpis').innerHTML='';
-  return `<div class="people">${PEOPLE.map(p=>`<button data-claim="${p.k}" ${taken.has(p.k)?'disabled':''}>${av(p.k)}<span><b>${p.n}’s Dashboard</b><small>${esc(p.r)}${taken.has(p.k)?' · already linked':''}</small></span></button>`).join('')}</div>${changing?'<p><button data-a="cancelchange">Cancel</button></p>':''}`;
+  return `<div class="people">${ACT.map(p=>`<button data-claim="${p.k}" ${taken.has(p.k)?'disabled':''}>${av(p.k)}<span><b>${esc(p.n)}’s Dashboard</b><small>${esc(p.r)}${taken.has(p.k)?' · already linked':''}</small></span></button>`).join('')}</div>${changing?'<p><button data-a="cancelchange">Cancel</button></p>':''}`;
 }
 function navHtml(needSign){
   if(needSign)return '';
@@ -679,7 +734,7 @@ function navHtml(needSign){
   const cnt={mine:rs.filter(t=>t.owner===me&&!t.done).length,byme:rs.filter(t=>t.by===me&&t.owner!==me&&!t.done).length};
   const bad={home:rs.filter(t=>(t.owner===me||t.by===me)&&!t.done&&t.due<t0).length};
   return NAV.map(([g,items])=>{
-    const vis=items.filter(([v])=>!(v==='board'&&!boss())&&!(v==='team'&&!admin));
+    const vis=items.filter(([v])=>!(v==='board'&&!boss())&&!(v==='team'&&!boss()));
     if(!vis.length)return '';
     return `<div class="navg"><div>${g}</div>${vis.map(([v,l,i])=>`<a href="#${v}" class="${v===view?'on':''}">${ic(i)}<span>${l}</span>${bad[v]?`<span class="ct bad" title="Past deadline">${bad[v]}</span>`:cnt[v]?`<span class="ct">${cnt[v]}</span>`:''}</a>`).join('')}</div>`;
   }).join('');
@@ -687,13 +742,14 @@ function navHtml(needSign){
 function whoBar(){
   let h='', f='';
   const showPick=(mode==='shared'&&uid&&claimed&&admin)||mode!=='shared'||!uid;
-  if(showPick)h=`<label for="me">Viewing as</label><select id="me">${PEOPLE.map(p=>`<option value="${p.k}" ${p.k===me?'selected':''}>${p.n}</option>`).join('')}</select>`;
+  if(showPick)h=`<label for="me">Viewing as</label><select id="me">${ACT.map(p=>`<option value="${p.k}" ${p.k===me?'selected':''}>${p.n}</option>`).join('')}</select>`;
   $('#who').innerHTML=h;
   const who=mode==='shared'&&uid?claimed:me;
   f=who?`${av(who)}<div><b>${esc(nm(who))}</b><span>${admin?'Admin':esc(P[who].r)}</span></div>${mode==='shared'&&uid&&claimed?'<button data-a="change">Change</button>':''}`:'';
   $('#sfoot').innerHTML=f;
 }
 function render(){
+  if(!P[me]||P[me].gone)me=(ACT[0]||{}).k;
   const needSign=mode==='shared'&&uid&&(!claimed||changing);
   const who=mode==='shared'&&uid?(claimed?(admin?me:claimed):null):me;
   $('#brandName').textContent=who?`${nm(who)}’s Dashboard`:'Company tasks';
@@ -702,7 +758,7 @@ function render(){
   $('#nav').innerHTML=navHtml(needSign);
   whoBar();
   const f=document.activeElement&&document.activeElement.id==='qs';
-  const v=needSign?'signin':((view==='team'&&!admin)||(view==='board'&&!boss())?'home':view);
+  const v=needSign?'signin':((view==='team'||view==='board')&&!boss()?'home':view);
   $('#crumb').textContent=v==='signin'?'Sign in':LABEL[v];
   $('#view').innerHTML={signin,home,board,mine,byme,mycal,bycal,scorecard,team}[v]();
   if(f){const i=$('#qs');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
@@ -710,15 +766,21 @@ function render(){
 $('#menu').innerHTML=ic('menu',20);
 /* ---------- allocate dialog ---------- */
 $('#fDays').innerHTML=[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" value="${d}"><span>${WD[d]}</span></label>`).join('');
+const picked=()=>[...document.querySelectorAll('#fOwners input:checked')].map(c=>c.value);
+let grpOwners=[];
 function fillOwners(d,sel){
-  const ks=DM[d]; if(!ks.includes(sel))sel=ks.find(k=>k!=='utkarsh'&&k!==me)||ks[0];
-  $('#fOwner').innerHTML=ks.map(k=>`<option value="${k}" ${k===sel?'selected':''}>${P[k].n}, ${esc(P[k].r)}</option>`).join('');
+  sel=sel.filter(k=>P[k]);
+  const ks=[...DM[d],...sel.filter(k=>!DM[d].includes(k))];
+  if(!sel.some(k=>ks.includes(k))&&!editing){const f=ks.find(k=>k!=='utkarsh'&&k!==me)||ks[0];sel=f?[f]:[]}
+  $('#fOwners').innerHTML=ks.map(k=>`<label><input type="checkbox" value="${esc(k)}" ${sel.includes(k)?'checked':''}>${av(k,1)}<span>${esc(P[k].n)}<small>${esc(P[k].r)}</small></span></label>`).join('')||'<div class="note">Nobody is in this department yet.</div>';
   syncSlack();
 }
 function syncSlack(){
-  const o=$('#fOwner').value, show=!editing&&o&&o!==me;
-  $('#fSlackL').hidden=!show;
-  if(show){$('#fSlack').disabled=!P[o].s;$('#fSlack').checked=!!P[o].s;$('#fSlackL').lastChild.textContent=P[o].s?` Send ${P[o].n} a Slack message about this task`:` ${P[o].n} is not linked to Slack, so no message can be sent`}
+  const ks=picked(), nw=ks.filter(k=>k!==me&&!grpOwners.includes(k)), sl=nw.filter(k=>P[k].s);
+  $('#fOwnN').textContent=ks.length?`${ks.length} selected`:'none selected';
+  $('#fGrpNote').textContent=editing&&grpOwners.length>1?`Team task. Changes apply to all ${grpOwners.length} copies. Unticking someone deletes their copy; ticking someone new gives them one.`:ks.length>1?`Team task: each of the ${ks.length} people gets their own copy to complete, so the scorecard stays fair.`:'Pick more than one person to make it a team task.';
+  $('#fSlackL').hidden=!nw.length;
+  if(nw.length){$('#fSlack').disabled=!sl.length;$('#fSlack').checked=!!sl.length;$('#fSlackL').lastChild.textContent=nw.length===1?(sl.length?` Send ${P[nw[0]].n} a Slack message about this task`:` ${P[nw[0]].n} is not linked to Slack, so no message can be sent`):!sl.length?' None of them are linked to Slack, so no messages can be sent':` Send each of them a Slack message (${sl.length} of ${nw.length} are on Slack)`}
 }
 function syncRep(){
   const r=$('#fRep').value;
@@ -729,10 +791,12 @@ function openDlg(t){
   editing=t||null;
   $('#dlgT').textContent=t?'Edit task':'Allocate a task';
   $('#fTitle').value=t?t.title:''; $('#fNotes').value=t?(t.notes||''):'';
+  grpOwners=t?groupOf(t).map(x=>x.owner):[];
   const o=t?t.owner:(view==='mine'||view==='mycal'?me:(personF!=='all'?personF:''));
-  const d=t?t.dept:(dept!=='All'?dept:(o?ALLD.find(x=>DM[x].includes(o)):ALLD.find(x=>DM[x].includes(me)))||'Leadership');
-  $('#fDept').innerHTML=ALLD.map(x=>`<option ${x===d?'selected':''}>${x}</option>`).join('');
-  fillOwners(d,o||me);
+  let d=t?t.dept:(dept!=='All'?dept:(o?realD(o)[0]:realD(me)[0]));
+  if(!DM[d])d=ALLD[0];
+  $('#fDept').innerHTML=ALLD.map(x=>`<option ${x===d?'selected':''}>${esc(x)}</option>`).join('');
+  fillOwners(d,t?grpOwners:[o||me]);
   const r=(t&&t.rep)||{t:'none'};
   $('#fRep').value=r.t||'none';
   const day=new Date().getDay();
@@ -740,11 +804,14 @@ function openDlg(t){
   $('#fMd').value=r.md||new Date().getDate(); $('#fUntil').value=r.until||'';
   $('#fDue').value=t?t.due:addD(today(),view==='mycal'||view==='bycal'?0:3);
   if(!t&&(view==='mycal')&&selDay>=today())$('#fDue').value=selDay;
-  $('#fDel').hidden=!t; syncRep(); syncSlack();
+  $('#fDel').hidden=!t; $('#fDel').textContent=grpOwners.length>1?`Delete for all ${grpOwners.length}`:'Delete task'; syncRep(); syncSlack();
   $('#dlg').showModal(); $('#fTitle').focus();
 }
-$('#fDept').addEventListener('change',e=>fillOwners(e.target.value,$('#fOwner').value));
-$('#fOwner').addEventListener('change',syncSlack);
+$('#fDept').addEventListener('change',e=>{const d=e.target.value;fillOwners(d,editing?picked():picked().filter(k=>DM[d].includes(k)))});
+$('#fOwners').addEventListener('change',syncSlack);
+$('#fAll').addEventListener('click',()=>{document.querySelectorAll('#fOwners input').forEach(c=>c.checked=true);syncSlack()});
+$('#fNone').addEventListener('click',()=>{document.querySelectorAll('#fOwners input').forEach(c=>c.checked=false);syncSlack()});
+const newId=p=>(p||'t')+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 $('#fRep').addEventListener('change',syncRep);
 $('#frm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -753,20 +820,70 @@ $('#frm').addEventListener('submit',async e=>{
   if(rt==='weekly'){rep.days=[...document.querySelectorAll('#fDays input:checked')].map(c=>+c.value);if(!rep.days.length){toast('Pick at least one day of the week.');return}}
   if(rt==='monthly')rep.md=Math.min(31,Math.max(1,+$('#fMd').value||1));
   if(rt!=='none'&&$('#fUntil').value)rep.until=$('#fUntil').value;
+  const owners=picked(); if(!owners.length){toast('Pick at least one task owner.');return}
+  const fields={title,notes:$('#fNotes').value.trim(),due,dept:$('#fDept').value,rep};
+  const wantSlack=$('#fSlack').checked&&!$('#fSlackL').hidden;
   const old=editing?tasks.get(editing.id):null;
-  const base=old||{id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:today(),by:me,done:false};
-  const owner=$('#fOwner').value;
-  const t={...base,title,notes:$('#fNotes').value.trim(),owner,due,dept:$('#fDept').value,rep};
-  if(old&&old.owner!==owner)t.plan={};
-  const sendSlack=!old&&owner!==me&&$('#fSlack').checked&&!$('#fSlackL').hidden;
+  const sibs=old?groupOf(old).filter(Boolean):[];
+  const gid=(sibs.length?sibs[0].group:null)||(owners.length>1?newId('g'):null);
+  const group=owners.length>1?gid:null;
+  const mk=o=>{const n={id:newId(),created:today(),by:old?old.by:me,done:false,...fields,owner:o};if(group)n.group=group;return n};
   $('#dlg').close();
-  const ok=await put(t);
-  toast(old?'Task updated':owner===me?'Task added':`Allocated to ${nm(owner)}`);
-  if(ok&&sendSlack)notify(t);
+  const made=[]; let ok=true;
+  for(const x of sibs){
+    if(!owners.includes(x.owner)){await del(x.id);continue}
+    const n={...x,...fields}; if(group)n.group=group; else delete n.group; ok=(await put(n))&&ok;
+  }
+  for(const o of owners.filter(o=>!sibs.some(x=>x.owner===o))){const n=mk(o);made.push(n);ok=(await put(n))&&ok}
+  const others=made.filter(t=>t.owner!==me);
+  toast(old?'Task updated':owners.length>1?`Team task allocated to ${owners.length} people`:owners[0]===me?'Task added':`Allocated to ${nm(owners[0])}`);
+  if(!ok||!wantSlack||!others.length)return;
+  if(others.length===1){notify(others[0]);return}
+  const res=[]; for(const t of others)res.push(await notify(t,true));
+  const sent=res.filter(r=>r==='sent').length, fail=res.find(r=>r!=='sent'&&r!=='none');
+  toast(`Slack messages sent to ${sent} of ${others.length} people.${fail?' '+fail:''}`);
 });
 $('#fCancel').addEventListener('click',()=>$('#dlg').close());
-$('#fDel').addEventListener('click',()=>{if(!editing)return;if($('#fDel').dataset.c!=='1'){$('#fDel').dataset.c='1';$('#fDel').textContent='Click again to delete';return}del(editing.id);$('#dlg').close();toast('Task deleted')});
-$('#dlg').addEventListener('close',()=>{$('#fDel').dataset.c='';$('#fDel').textContent='Delete task'});
+$('#fDel').addEventListener('click',()=>{if(!editing)return;if($('#fDel').dataset.c!=='1'){$('#fDel').dataset.c='1';$('#fDel').textContent='Click again to delete';return}const g=groupOf(editing).filter(Boolean);g.forEach(x=>del(x.id));$('#dlg').close();toast(g.length>1?`Team task deleted for ${g.length} people`:'Task deleted')});
+$('#dlg').addEventListener('close',()=>{$('#fDel').dataset.c=''});
+
+/* ---------- person dialog (admin) ---------- */
+let editP=null;
+function openPerson(k){
+  editP=k||null; const p=k?P[k]:null;
+  $('#mT').textContent=p?`Edit ${p.n}`:'Add a person';
+  $('#mName').value=p?p.n:''; $('#mRole').value=p?p.r:''; $('#mSlack').value=p?p.s:'';
+  const ds=p?realD(k):[];
+  $('#mDepts').innerHTML=ALLD.filter(d=>d!==ALLTEAM).map(d=>`<label><input type="checkbox" value="${esc(d)}" ${ds.includes(d)?'checked':''}><span>${esc(d)}</span></label>`).join('');
+  $('#mdlg').showModal(); $('#mName').focus();
+}
+$('#mCancel').addEventListener('click',()=>$('#mdlg').close());
+$('#mfrm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const n=$('#mName').value.trim().replace(/\s+/g,' '), r=$('#mRole').value.trim(), sl=$('#mSlack').value.trim().toUpperCase();
+  if(!n)return;
+  if(sl&&!/^[UW][A-Z0-9]{6,}$/.test(sl)){toast('That does not look like a Slack member ID. It starts with U, like U0123ABCD.');return}
+  if(ACT.some(p=>p.n.toLowerCase()===n.toLowerCase()&&p.k!==editP)){toast(`There is already someone called ${n}.`);return}
+  let k=editP;
+  if(k){Object.assign(P[k],{n,r,s:sl})}
+  else{const base=n.toLowerCase().replace(/[^a-z0-9]/g,'')||'person';k=base;for(let i=2;P[k];i++)k=base+i;PEOPLE.push({k,n,r,s:sl,gone:false,was:[]})}
+  const ds=[...document.querySelectorAll('#mDepts input:checked')].map(c=>c.value);
+  for(const d of ALLD){if(d===ALLTEAM)continue;const has=DM[d].includes(k);if(ds.includes(d)&&!has)DM[d].push(k);if(!ds.includes(d)&&has)DM[d]=DM[d].filter(x=>x!==k)}
+  $('#mdlg').close();
+  if(await saveTeam())toast(editP?`${n} updated`:`${n} added. Share the page with them so they can sign in.`);
+});
+async function removePerson(k){
+  const p=P[k]; if(!p)return;
+  p.was=realD(k); p.gone=true;
+  for(const d of ALLD)if(d!==ALLTEAM)DM[d]=DM[d].filter(x=>x!==k);
+  const open=rows().filter(t=>t.owner===k&&!t.done).length;
+  if(await saveTeam())toast(`${p.n} removed.${open?` ${open} open task${open>1?'s are':' is'} still in their name; edit them to reassign.`:''}`);
+}
+async function restorePerson(k){
+  const p=P[k]; if(!p)return;
+  p.gone=false; (p.was||[]).forEach(d=>{if(DM[d]&&!DM[d].includes(k))DM[d].push(k)}); p.was=[];
+  if(await saveTeam())toast(`${p.n} is back on the team`);
+}
 
 /* ---------- plan dialog ---------- */
 function prow(d,h){return `<div class="prow"><input type="date" value="${esc(d)}" aria-label="Date"><input type="number" min="0.5" max="16" step="0.5" value="${esc(h)}" aria-label="Hours"><button type="button" class="sm" data-rm aria-label="Remove day">✕</button></div>`}
@@ -811,6 +928,10 @@ async function onClick(e){
   else if(a==='nudgeoff'){nudgeOff=true;render()}
   else if(a==='change'){changing=true;render()}
   else if(a==='cancelchange'){changing=false;render()}
+  else if(a==='addperson')openPerson();
+  else if(a==='editperson')openPerson(b.dataset.k);
+  else if(a==='rmperson'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Click again to remove';return}removePerson(b.dataset.k)}
+  else if(a==='restoreperson')restorePerson(b.dataset.k);
   else if(a==='unlink'&&b.dataset.u){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Click again';return}try{await db.doc('members/'+b.dataset.u).delete();toast('Unlinked')}catch(x){toast('Could not unlink.')}}
   else if(!t)return;
   else if(a==='edit')openDlg(t);

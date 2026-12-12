@@ -27,3 +27,8 @@ Edit `index.html`, then republish it to the same artifact from Claude. The capab
 ## Team and departments
 
 People, roles, Slack user IDs and department membership are set at the top of the script in `index.html` (`PEOPLE` and `DM`). Utkarsh and Jahnvi have no Slack ID yet.
+
+## Team tasks and people
+
+- Pick several owners in the Allocate dialog (or "All team" + Select all) to make a team task. Each person gets their own copy, linked by a shared `group` id, so completion and the scorecard stay per person. Editing applies to every copy; unticking someone deletes their copy.
+- The page owner can add, edit, remove and restore people on the "Team and logins" page. The list lives in the shared doc `config/team` (writable by the owner only); without it the built-in defaults are used. Removed people keep their past tasks.
