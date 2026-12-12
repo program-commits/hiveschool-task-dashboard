@@ -250,11 +250,15 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
   <div style="display:grid;gap:8px">
     <div class="ohead"><span>Task owners</span><b id="fOwnN"></b><span class="grow"></span><button type="button" class="sm" id="fAll">Select all</button><button type="button" class="sm" id="fNone">Clear</button></div>
     <div class="olist" id="fOwners"></div>
+    <div class="row2" style="margin-top:4px">
+      <label>Co-owner (optional)<select id="fCo"></select></label>
+      <div class="note" style="align-self:end">The co-owner sees the task on their dashboard and can mark it complete. The scorecard counts it for the main owner.</div>
+    </div>
     <div class="note" id="fGrpNote">Pick more than one person to make it a team task. Each person gets their own copy to complete, so the scorecard stays fair.</div>
   </div>
   <div class="row2">
     <label>Nature of task<select id="fRep"><option value="none">One-time task</option><option value="daily">Repeats daily</option><option value="weekly">Repeats weekly, on chosen days</option><option value="monthly">Repeats monthly, on a date</option></select></label>
-    <label><span id="fDueL">Deadline</span><input id="fDue" type="date" required></label>
+    <label><span id="fDueL">Deadline</span><span style="display:flex;gap:6px"><input id="fDue" type="date" required style="flex:1 1 auto;min-width:0" aria-label="Deadline date"><input id="fTime" type="time" required value="18:00" style="flex:0 0 8.8em;min-width:0;padding-inline:8px" aria-label="Deadline time"></span></label>
   </div>
   <div id="fWeek" hidden><div class="note" style="margin-bottom:6px">Due every</div><div class="days" id="fDays"></div></div>
   <div class="row2" id="fMonthRow" hidden>
@@ -262,6 +266,7 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
     <div class="note" style="align-self:end">For 29 to 31, shorter months use their last day.</div>
   </div>
   <label id="fUntilL" hidden>Stop repeating after (optional)<input id="fUntil" type="date"></label>
+  <label class="chk" id="fCoSlackL" hidden><input type="checkbox" id="fCoSlack" checked><span id="fCoSlackT"></span></label>
   <label class="chk" id="fSlackL"><input type="checkbox" id="fSlack" checked> Send the owner a Slack message about this task</label>
   <div class="dfoot"><button type="button" id="fDel" class="sm">Delete task</button><span class="grow" style="flex-basis:20px"></span><button type="button" id="fCancel">Cancel</button><button class="pri" id="fSave">Save task</button></div>
 </form></dialog>
@@ -377,7 +382,7 @@ function occ(t,from,to){
   for(let n=0;d<=E&&n<800;n++){if(hit(t.rep,d))out.push(ymd(d));d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)}
   return out;
 }
-const inst=(t,date)=>{const dd=t.doneDates||{};return {...t,due:date,occ:date,done:!!dd[date],doneOn:dd[date]||null}};
+const inst=(t,date)=>{const dd=t.doneDates||{};return {...t,due:date,occ:date,done:!!dd[date],doneOn:dd[date]||null,doneAt:(t.doneTimes||{})[date]||null}};
 function expand(from,to){
   const out=[];
   for(const t of all()){
@@ -398,15 +403,21 @@ const groupOf=t=>t.group?[...tasks.values()].filter(x=>x.group===t.group):[tasks
 const all=()=>[...tasks.values()].filter(t=>P[t.owner]&&t.due&&DM[t.dept]);
 const rows=()=>all().map(current);
 
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const tm=h=>{if(!h)return '';const [H,M]=h.split(':').map(Number);return `${H%12||12}${M?':'+pad(M):''}${H<12?'am':'pm'}`};
+const dueTxt=t=>fmt(t.due)+(t.time?', '+tm(t.time):'');
+const dueTxtL=t=>fmtL(t.due)+(t.time?', '+tm(t.time):'');
+const pastDue=t=>{const t0=today();return t.due<t0||(t.due===t0&&!!t.time&&nowHM()>t.time)};
+const mineT=t=>t.owner===me||t.co===me;
 function stage(t){
-  if(t.done) return (t.doneOn&&t.due&&t.doneOn>t.due)?'late':'ok';
-  return t.due<today()?'miss':'al';
+  if(t.done) return (t.doneOn&&t.due&&(t.doneOn>t.due||(t.doneOn===t.due&&t.time&&t.doneAt&&t.doneAt>t.time)))?'late':'ok';
+  return pastDue(t)?'miss':'al';
 }
 const STAGE={al:['Task allocated','p-al'],ok:['Completed','p-ok'],late:['Completed late','p-late'],miss:['Deadline missed','p-miss']};
 const pill=s=>`<span class="pill ${STAGE[s][1]}">${STAGE[s][0]}</span>`;
 const boss=()=>admin||mode==='local';
 const canEdit=t=>admin||t.by===me||mode==='local';
-const canTick=t=>t.owner===me||t.by===me||admin||mode==='local';
+const canTick=t=>mineT(t)||t.by===me||admin||mode==='local';
 
 /* ---------- storage ---------- */
 function saveLocal(){ls.set('ctd.tasks',JSON.stringify([...tasks.values()]))}
@@ -465,22 +476,24 @@ async function saveTeam(){
 }
 
 /* ---------- Slack ---------- */
-async function notify(t,quiet){
-  const p=P[t.owner], say=m=>{if(!quiet)toast(m)};
-  if(!p.s){say(`${p.n} has no Slack account linked here, so no message was sent.`);await patch(t.id,{slack:'none'});return 'none'}
+async function notify(t,quiet,coOwner){
+  const p=P[coOwner?t.co:t.owner], say=m=>{if(!quiet)toast(m)};
+  const patch1=coOwner?async()=>{}:patch;
+  if(!p.s){say(`${p.n} has no Slack account linked here, so no message was sent.`);await patch1(t.id,{slack:'none'});return 'none'}
   let mcp=null; try{mcp=await window.claude.use('mcp')}catch(e){}
-  if(!mcp){say('Slack is not available in this view, so no message was sent.');await patch(t.id,{slack:'failed'});return 'Slack is not available in this view.'}
-  const lines=[`**${nm(t.by)}** has allocated you a task on the Company task dashboard.`,'',`**${t.title}**`];
+  if(!mcp){say('Slack is not available in this view, so no message was sent.');await patch1(t.id,{slack:'failed'});return 'Slack is not available in this view.'}
+  const lines=[coOwner?`**${nm(t.by)}** has made you co-owner of a task on the Company task dashboard. The main owner is **${nm(t.owner)}**.`:`**${nm(t.by)}** has allocated you a task on the Company task dashboard.`,'',`**${t.title}**`];
+  if(!coOwner&&t.co&&P[t.co])lines.push(`Co-owner: ${nm(t.co)}`);
   if(t.notes)lines.push(t.notes);
   if(t.group){const n=groupOf(t).length;if(n>1)lines.push('',`This is a team task: ${n} people each have their own copy.`)}
-  lines.push('',`Department: ${t.dept}`,isRec(t)?`Repeats: ${repLabel(t.rep)} (starting ${fmtL(t.due)})`:`Deadline: ${fmtL(t.due)}`,'',`Open the dashboard: ${APP_URL}`);
+  lines.push('',`Department: ${t.dept}`,isRec(t)?`Repeats: ${repLabel(t.rep)} (starting ${fmtL(t.due)}${t.time?', due by '+tm(t.time)+' each time':''})`:`Deadline: ${dueTxtL(t)}`,'',`Open the dashboard: ${APP_URL}`);
   try{
     await mcp.callTool('Slack','slack_send_message',{channel_id:p.s,message:lines.join('\n')});
-    await patch(t.id,{slack:'sent'}); say(`Slack message sent to ${p.n}`); return 'sent';
+    await patch1(t.id,{slack:'sent'}); say(`Slack message sent to ${p.n}`); return 'sent';
   }catch(e){
     const c=e&&e.code;
     const why=c==='server_not_connected'?'Slack is not connected to your Claude account. Connect it in claude.ai Settings, Connectors.':c==='needs_reauth'?'Reconnect Slack in claude.ai Settings, Connectors.':(c==='approval_required'||c==='not_in_manifest'||c==='blocked_by_policy')?'Slack messages were not allowed for this page.':c==='server_unavailable'||c==='upstream_error'?'Slack did not answer. The message may or may not have gone through.':'The Slack message did not go through.';
-    await patch(t.id,{slack:'failed'}); say(why); return why;
+    await patch1(t.id,{slack:'failed'}); say(why); return why;
   }
 }
 
@@ -516,8 +529,8 @@ function hero(eye,title,sub,right){$('#hero').innerHTML=`<div class="hero-in"><d
 function band(cells){$('#kpis').innerHTML=cells.map(c=>`<div class="kc ${c[2]||''}"><b>${c[0]}</b><span>${c[1]}</span>${c[3]?`<i>${c[3]}</i>`:''}</div>`).join('')}
 function kpis(list,label,extra){
   const t=today(), wk=addD(t,7), m=t.slice(0,7);
-  const open=list.filter(r=>!r.done&&r.due>=t).length, soon=list.filter(r=>!r.done&&r.due>=t&&r.due<=wk).length;
-  const miss=list.filter(r=>!r.done&&r.due<t).length, doneM=list.filter(r=>r.done&&(r.doneOn||'').slice(0,7)===m).length;
+  const open=list.filter(r=>!r.done&&!pastDue(r)).length, soon=list.filter(r=>!r.done&&!pastDue(r)&&r.due<=wk).length;
+  const miss=list.filter(r=>!r.done&&pastDue(r)).length, doneM=list.filter(r=>r.done&&(r.doneOn||'').slice(0,7)===m).length;
   band([[open,'Open, on track'+(label||'')],[soon,'Due in 7 days','y'],[miss,'Deadline missed',miss?'bad':'',miss?'<span class="dot" style="color:#ff6b8a"></span>Needs attention':''],[doneM,'Completed this month','good'],...(extra||[])]);
 }
 const allocBtn=`<button class="ybtn" data-a="new">${ic('plus',16)} Allocate task</button>`;
@@ -531,6 +544,7 @@ function rowHtml(t,col){
   if(t.missed)meta.push(`${t.missed} missed in 30 days`);
   const ph=planTotal(t); if(ph)meta.push(`${hrs(ph)} planned`);
   if(col==='owner2'&&t.owner!==t.by&&t.slack&&t.slack!=='sent')meta.push(t.slack==='none'?'No Slack message (no Slack account linked)':'Slack message not sent');
+  if(t.co&&P[t.co])meta.push(t.co===me&&t.owner!==me?`<span class="tag">Co-owner</span>You, with ${esc(nm(t.owner))}`:`Co-owner: ${esc(nm(t.co))}`);
   const second=col==='dept'?`<td>${esc(t.dept)}</td>`:`<td><div class="own">${av(t.owner,1)}<span>${esc(nm(t.owner))}<small>${esc(t.dept)}</small></span></div></td>`;
   const id=esc(t.id), o=t.occ?` data-occ="${esc(t.occ)}"`:'';
   const btn=[];
@@ -539,7 +553,7 @@ function rowHtml(t,col){
   if(canEdit(t))btn.push(`<button class="sm" data-a="edit" data-id="${id}">Edit</button>`);
   if(col==='owner2'&&t.owner!==me&&t.slack==='failed'&&P[t.owner].s)btn.push(`<button class="sm" data-a="slack" data-id="${id}">Send Slack</button>`);
   return `<tr><td class="t"><b>${esc(t.title)}</b>${t.notes?`<small>${esc(t.notes)}</small>`:''}${meta.length?`<small>${meta.join(' · ')}</small>`:''}</td>${second}
-  <td class="nw">${isRec(t)?'<span class="note">Next</span> ':''}<b>${fmt(t.due)}</b>${t.done&&t.doneOn?`<div class="note">Done ${fmt(t.doneOn)}</div>`:''}</td><td>${pill(s)}</td><td><div class="acts">${btn.join('')}</div></td></tr>`;
+  <td class="nw">${isRec(t)?'<span class="note">Next</span> ':''}<b>${fmt(t.due)}</b>${t.time?`<div class="note">by ${tm(t.time)}</div>`:''}${t.done&&t.doneOn?`<div class="note">Done ${fmt(t.doneOn)}${t.doneAt?', '+tm(t.doneAt):''}</div>`:''}</td><td>${pill(s)}</td><td><div class="acts">${btn.join('')}</div></td></tr>`;
 }
 function table(list,col){
   list.sort((a,b)=>(a.done-b.done)||a.due.localeCompare(b.due));
@@ -548,20 +562,20 @@ function table(list,col){
 const card=(inner)=>`<div class="card">${inner}</div>`;
 function alertList(cls,icon,title,items,open,flag,line){
   const shown=open?items:items.slice(0,5);
-  return `<div class="alert ${cls}"><h3>${ic(icon,18)}${title}<span class="n">${items.length}</span></h3>${items.length?`<ul>${shown.map(t=>`<li><button data-a="open" data-id="${esc(t.id)}"><span class="dot"></span><b>${esc(t.title)}</b><span class="d">${line(t)}</span><span class="nchip">${esc(t.owner===me?(t.by&&t.by!==me?'From '+nm(t.by):'You'):nm(t.owner))}</span></button></li>`).join('')}</ul>${items.length>5?`<button class="more" data-x="${flag}">${open?'Show fewer':'Show all '+items.length}</button>`:''}`:'<div class="note">Nothing here. Good.</div>'}</div>`;
+  return `<div class="alert ${cls}"><h3>${ic(icon,18)}${title}<span class="n">${items.length}</span></h3>${items.length?`<ul>${shown.map(t=>`<li><button data-a="open" data-id="${esc(t.id)}"><span class="dot"></span><b>${esc(t.title)}</b><span class="d">${line(t)}</span><span class="nchip">${esc(t.co===me&&t.owner!==me?'Co-owner':t.owner===me?(t.by&&t.by!==me?'From '+nm(t.by):'You'):nm(t.owner))}</span></button></li>`).join('')}</ul>${items.length>5?`<button class="more" data-x="${flag}">${open?'Show fewer':'Show all '+items.length}</button>`:''}`:'<div class="note">Nothing here. Good.</div>'}</div>`;
 }
 function nudge(to,by,miss){
   if(nudgeOff)return '';
   const t0=today(); let text='', act='';
-  const mb=by.filter(t=>!t.done&&t.due<t0);
+  const mb=by.filter(t=>!t.done&&pastDue(t));
   if(mb.length){
     const c={}; mb.forEach(t=>c[t.owner]=(c[t.owner]||0)+1); const top=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];
     text=`${mb.length} task${mb.length>1?'s':''} you allocated ${mb.length>1?'are':'is'} past deadline. ${esc(nm(top[0]))} has ${top[1]} of them.`; act='<a class="dbtn" style="text-decoration:none;padding:8px 16px;font-weight:600;border-radius:99px" href="#byme">Show me</a>';
   }else{
-    const nx=to.filter(t=>!t.done&&t.due>=t0).sort((a,b)=>a.due.localeCompare(b.due))[0];
+    const nx=to.filter(t=>!t.done&&!pastDue(t)).sort((a,b)=>a.due.localeCompare(b.due))[0];
     const planned=all().some(t=>t.owner===me&&t.plan&&+t.plan[t0]>0);
     if(miss.length){text=`${miss.length} of your tasks ${miss.length>1?'are':'is'} past deadline. Finishing them late still counts as done.`;act='<a class="dbtn" style="text-decoration:none;padding:8px 16px;font-weight:600;border-radius:99px" href="#mine">Show me</a>'}
-    else if(nx&&!planned){text=`Nothing planned for today yet. Your next deadline is ${esc(nx.title)}, ${nx.due===t0?'today':'on '+fmtL(nx.due)}.`;act=`<button class="sm pri" data-a="plan" data-id="${esc(nx.id)}">Plan time</button>`}
+    else if(nx&&!planned){text=`Nothing planned for today yet. Your next deadline is ${esc(nx.title)}, ${nx.due===t0?'today'+(nx.time?' at '+tm(nx.time):''):'on '+dueTxtL(nx)}.`;act=`<button class="sm pri" data-a="plan" data-id="${esc(nx.id)}">Plan time</button>`}
   }
   if(!text)return '';
   return `<div class="nudge"><div style="flex:1 1 320px"><div class="lbl"><span class="dot"></span>NUDGE</div><p>${text}</p></div><div class="x">${act}<button class="ghost" data-a="nudgeoff">Not now</button></div></div>`;
@@ -569,11 +583,11 @@ function nudge(to,by,miss){
 function todayFocus(){
   const t0=today(), items=all().filter(t=>t.owner===me&&t.plan&&+t.plan[t0]>0).map(current);
   const tot=items.reduce((a,t)=>a+(+t.plan[t0]),0);
-  return `<div class="card focus"><div class="fl"><div class="note" style="color:inherit;font-weight:600">TODAY’S FOCUS</div><b>${hrs(tot)}</b><div>${fmtL(t0)}</div></div><ul>${items.length?items.map(t=>`<li><span><b>${esc(t.title)}</b> <span class="note">· due ${fmt(t.due)}</span></span><span class="hrs">${hrs(+t.plan[t0])}</span></li>`).join(''):'<li class="note">No hours planned for today. Use “Plan time” on any task allocated to you.</li>'}</ul></div>`;
+  return `<div class="card focus"><div class="fl"><div class="note" style="color:inherit;font-weight:600">TODAY’S FOCUS</div><b>${hrs(tot)}</b><div>${fmtL(t0)}</div></div><ul>${items.length?items.map(t=>`<li><span><b>${esc(t.title)}</b> <span class="note">· due ${dueTxt(t)}</span></span><span class="hrs">${hrs(+t.plan[t0])}</span></li>`).join(''):'<li class="note">No hours planned for today. Use “Plan time” on any task allocated to you.</li>'}</ul></div>`;
 }
 function home(){
-  const rs=rows(), t0=today(), to=rs.filter(t=>t.owner===me), by=rs.filter(t=>t.by===me&&t.owner!==me);
-  const open=l=>l.filter(t=>!t.done), miss=l=>l.filter(t=>!t.done&&t.due<t0), soon=(l,n)=>l.filter(t=>!t.done&&t.due>=t0&&t.due<=addD(t0,n));
+  const rs=rows(), t0=today(), to=rs.filter(mineT), by=rs.filter(t=>t.by===me&&t.owner!==me);
+  const open=l=>l.filter(t=>!t.done), miss=l=>l.filter(t=>!t.done&&pastDue(t)), soon=(l,n)=>l.filter(t=>!t.done&&!pastDue(t)&&t.due<=addD(t0,n));
   const planToday=all().filter(t=>t.owner===me&&t.plan).reduce((a,t)=>a+(+t.plan[t0]||0),0);
   const doneM=to.filter(t=>t.done&&(t.doneOn||'').slice(0,7)===t0.slice(0,7)).length;
   const parts=[`${open(to).length} open task${open(to).length===1?'':'s'} allocated to you`];
@@ -583,10 +597,10 @@ function home(){
   band([[open(to).length,'Allocated to me'],[soon(to,7).length,'Due in 7 days','y'],[mm,'Past deadline',mm?'bad':''],[open(by).length,'Allocated by me'],[hrs(planToday),'Planned today'],[doneM,'Done this month','good']]);
   const missAll=[...miss(to),...miss(by)].sort((a,b)=>a.due.localeCompare(b.due));
   const soonAll=[...soon(to,2),...soon(by,2)].sort((a,b)=>a.due.localeCompare(b.due));
-  const ago=t=>{const n=Math.round((parse(t0)-parse(t.due))/864e5);return `was due ${fmt(t.due)}, ${n} day${n>1?'s':''} ago`};
+  const ago=t=>{const n=Math.round((parse(t0)-parse(t.due))/864e5);return n?`was due ${dueTxt(t)}, ${n} day${n>1?'s':''} ago`:`was due today at ${tm(t.time)}`};
   let h=nudge(to,by,miss(to));
   h+=sec('alarm','Alerts','Deadlines that need a look, across tasks allocated to you and by you. Click a task to open it.');
-  h+=`<div class="cols">${alertList('r','flag','Deadline missed, still open',missAll,expand1,'1',ago)}${alertList('a','clock','Due in the next 48 hours',soonAll,expand2,'2',t=>t.due===t0?'due today':'due '+fmtL(t.due))}</div>`;
+  h+=`<div class="cols">${alertList('r','flag','Deadline missed, still open',missAll,expand1,'1',ago)}${alertList('a','clock','Due in the next 48 hours',soonAll,expand2,'2',t=>t.due===t0?'due today'+(t.time?' by '+tm(t.time):''):'due '+dueTxtL(t))}</div>`;
   h+=sec('bolt','Today','Hours you planned for today.')+todayFocus();
   const a=open(to), b=open(by);
   h+=sec('inbox','Allocated to me',`${a.length} open`,'<a href="#mine">See all, including completed</a>')+card(a.length?table(a,'by'):'<div class="empty">Nothing open is allocated to you.</div>');
@@ -613,7 +627,7 @@ function board(){
   return h;
 }
 function mine(){
-  const rs=rows().filter(t=>t.owner===me);
+  const rs=rows().filter(mineT);
   hero(`Allocated to me · ${esc(P[me].r)}`,`On <em>${esc(nm(me))}’s</em> plate`,`Everything allocated to you across ${realD(me).join(', ')||'the company'}, grouped by stage.`,`<button class="ybtn" data-a="new">${ic('plus',16)} Add task</button>`);
   kpis(rs);
   let h=sec('bolt','Today','Hours you planned for today.')+todayFocus();
@@ -660,12 +674,12 @@ function agenda(dayHtml,dayTotal){
   const days=[]; for(let k=calM+'-01';k<=mEnd(calM);k=addD(k,1)){const x=dayHtml(k);if(x)days.push(`<div class="day"><b>${fmtL(k)}${dayTotal&&dayTotal(k)?`<div class="note">${hrs(dayTotal(k))} planned</div>`:''}</b><div>${x}</div></div>`)}
   return `<div class="agenda">${days.join('')||`<div class="empty">Nothing in ${monthName(calM)}.</div>`}</div>`;
 }
-const chip=(t,who)=>{const s=stage(t);return `<button class="chip c-${s}" data-a="open" data-id="${esc(t.id)}" title="${esc(t.title)} · ${esc(nm(t.owner))} · ${STAGE[s][0]}">${esc(t.title)}${who?` <small>· ${esc(nm(who))}</small>`:''}</button>`};
+const chip=(t,who)=>{const s=stage(t);return `<button class="chip c-${s}" data-a="open" data-id="${esc(t.id)}" title="${esc(t.title)} · ${esc(nm(t.owner))}${t.time?' · by '+tm(t.time):''} · ${STAGE[s][0]}">${t.time?`<b>${tm(t.time)}</b> `:''}${esc(t.title)}${who?` <small>· ${esc(nm(who))}</small>`:''}</button>`};
 function yearCounts(filter){const y=calM.slice(0,4), c={}; expand(y+'-01-01',y+'-12-31').filter(filter).forEach(t=>{const m=t.due.slice(0,7);c[m]=(c[m]||0)+1});return c}
 function mycal(){
   const from=addD(calM+'-01',-7), to=addD(mEnd(calM),14);
   const mineAll=all().filter(t=>t.owner===me);
-  const dl=expand(from,to).filter(t=>t.owner===me);
+  const dl=expand(from,to).filter(mineT);
   const plans={}; mineAll.forEach(t=>Object.entries(t.plan||{}).forEach(([d,h])=>{if(+h>0)(plans[d]=plans[d]||[]).push([t,+h])}));
   const tot=k=>(plans[k]||[]).reduce((a,x)=>a+x[1],0);
   let mh=0; for(const k in plans)if(k.slice(0,7)===calM)mh+=tot(k);
@@ -673,11 +687,11 @@ function mycal(){
   kpis(dl.filter(t=>t.due.slice(0,7)===calM),' this month',[[hrs(mh),'Hours planned','y']]);
   const byDay={}; dl.forEach(t=>(byDay[t.due]=byDay[t.due]||[]).push(t));
   const dayHtml=k=>(plans[k]||[]).map(([t,h])=>`<button class="chip c-plan" data-a="plan" data-id="${esc(t.id)}" title="${hrs(h)} on ${esc(t.title)}">${hrs(h)} · ${esc(t.title)}</button>`).join('')+(byDay[k]||[]).map(t=>chip(t)).join('');
-  let h=mstrip(yearCounts(t=>t.owner===me))+calCard('<span><i style="background:var(--y)"></i>Planned hours</span>',grid(dayHtml,tot),agenda(dayHtml,tot));
+  let h=mstrip(yearCounts(mineT))+calCard('<span><i style="background:var(--y)"></i>Planned hours</span>',grid(dayHtml,tot),agenda(dayHtml,tot));
   const pl=plans[selDay]||[], due=byDay[selDay]||[];
   h+=sec('clock',fmtL(selDay),`${hrs(tot(selDay))} planned · ${due.length} deadline${due.length===1?'':'s'}`);
   if(!pl.length&&!due.length)h+=card(`<div class="empty">Nothing planned or due on this day.</div>`);
-  else h+=card(`<table class="stack"><thead><tr><th>Task</th><th class="num">Hours</th><th>Deadline</th><th>Stage</th><th></th></tr></thead><tbody>${[...pl.map(([t,hh])=>[current(t),hh]),...due.filter(t=>!pl.some(([p])=>p.id===t.id)).map(t=>[t,0])].map(([t,hh])=>`<tr><td class="t"><b>${esc(t.title)}</b><small>${esc(t.dept)}${t.by&&t.by!==me?` · from ${esc(nm(t.by))}`:''}</small></td><td class="num hrs">${hh?hrs(hh):''}</td><td class="nw">${fmt(t.due)}</td><td>${pill(stage(t))}</td><td><div class="acts">${t.done?'':`<button class="sm pri" data-a="done" data-id="${esc(t.id)}"${t.occ?` data-occ="${esc(t.occ)}"`:''}>Mark complete</button>`}<button class="sm" data-a="plan" data-id="${esc(t.id)}">Plan time</button></div></td></tr>`).join('')}</tbody></table>`);
+  else h+=card(`<table class="stack"><thead><tr><th>Task</th><th class="num">Hours</th><th>Deadline</th><th>Stage</th><th></th></tr></thead><tbody>${[...pl.map(([t,hh])=>[current(t),hh]),...due.filter(t=>!pl.some(([p])=>p.id===t.id)).map(t=>[t,0])].map(([t,hh])=>`<tr><td class="t"><b>${esc(t.title)}</b><small>${esc(t.dept)}${t.by&&t.by!==me?` · from ${esc(nm(t.by))}`:''}</small></td><td class="num hrs">${hh?hrs(hh):''}</td><td class="nw">${dueTxt(t)}</td><td>${pill(stage(t))}</td><td><div class="acts">${t.done?'':`<button class="sm pri" data-a="done" data-id="${esc(t.id)}"${t.occ?` data-occ="${esc(t.occ)}"`:''}>Mark complete</button>`}<button class="sm" data-a="plan" data-id="${esc(t.id)}">Plan time</button></div></td></tr>`).join('')}</tbody></table>`);
   return h;
 }
 function bycal(){
@@ -731,8 +745,8 @@ function signin(){
 function navHtml(needSign){
   if(needSign)return '';
   const rs=rows(), t0=today();
-  const cnt={mine:rs.filter(t=>t.owner===me&&!t.done).length,byme:rs.filter(t=>t.by===me&&t.owner!==me&&!t.done).length};
-  const bad={home:rs.filter(t=>(t.owner===me||t.by===me)&&!t.done&&t.due<t0).length};
+  const cnt={mine:rs.filter(t=>mineT(t)&&!t.done).length,byme:rs.filter(t=>t.by===me&&t.owner!==me&&!t.done).length};
+  const bad={home:rs.filter(t=>(mineT(t)||t.by===me)&&!t.done&&pastDue(t)).length};
   return NAV.map(([g,items])=>{
     const vis=items.filter(([v])=>!(v==='board'&&!boss())&&!(v==='team'&&!boss()));
     if(!vis.length)return '';
@@ -782,6 +796,12 @@ function syncSlack(){
   $('#fSlackL').hidden=!nw.length;
   if(nw.length){$('#fSlack').disabled=!sl.length;$('#fSlack').checked=!!sl.length;$('#fSlackL').lastChild.textContent=nw.length===1?(sl.length?` Send ${P[nw[0]].n} a Slack message about this task`:` ${P[nw[0]].n} is not linked to Slack, so no message can be sent`):!sl.length?' None of them are linked to Slack, so no messages can be sent':` Send each of them a Slack message (${sl.length} of ${nw.length} are on Slack)`}
 }
+function syncCo(){
+  const c=$('#fCo').value, show=!!c&&c!==me&&!!P[c]&&(!editing||editing.co!==c);
+  $('#fCoSlackL').hidden=!show;
+  if(show){$('#fCoSlack').disabled=!P[c].s;$('#fCoSlack').checked=!!P[c].s;$('#fCoSlackT').textContent=P[c].s?`Send ${P[c].n} a Slack message as co-owner`:`${P[c].n} is not linked to Slack, so no message can be sent`}
+}
+$('#fCo').addEventListener('change',syncCo);
 function syncRep(){
   const r=$('#fRep').value;
   $('#fWeek').hidden=r!=='weekly'; $('#fMonthRow').hidden=r!=='monthly'; $('#fUntilL').hidden=r==='none';
@@ -802,9 +822,11 @@ function openDlg(t){
   const day=new Date().getDay();
   document.querySelectorAll('#fDays input').forEach(c=>c.checked=r.t==='weekly'?(r.days||[]).includes(+c.value):+c.value===day);
   $('#fMd').value=r.md||new Date().getDate(); $('#fUntil').value=r.until||'';
+  $('#fTime').value=t?(t.time||''):'18:00';
+  $('#fCo').innerHTML='<option value="">No co-owner</option>'+ACT.map(p=>`<option value="${esc(p.k)}" ${t&&t.co===p.k?'selected':''}>${esc(p.n)}, ${esc(p.r)}</option>`).join('')+(t&&t.co&&P[t.co]&&P[t.co].gone?`<option value="${esc(t.co)}" selected>${esc(P[t.co].n)} (removed)</option>`:'');
   $('#fDue').value=t?t.due:addD(today(),view==='mycal'||view==='bycal'?0:3);
   if(!t&&(view==='mycal')&&selDay>=today())$('#fDue').value=selDay;
-  $('#fDel').hidden=!t; $('#fDel').textContent=grpOwners.length>1?`Delete for all ${grpOwners.length}`:'Delete task'; syncRep(); syncSlack();
+  $('#fDel').hidden=!t; $('#fDel').textContent=grpOwners.length>1?`Delete for all ${grpOwners.length}`:'Delete task'; syncRep(); syncSlack(); syncCo();
   $('#dlg').showModal(); $('#fTitle').focus();
 }
 $('#fDept').addEventListener('change',e=>{const d=e.target.value;fillOwners(d,editing?picked():picked().filter(k=>DM[d].includes(k)))});
@@ -821,22 +843,28 @@ $('#frm').addEventListener('submit',async e=>{
   if(rt==='monthly')rep.md=Math.min(31,Math.max(1,+$('#fMd').value||1));
   if(rt!=='none'&&$('#fUntil').value)rep.until=$('#fUntil').value;
   const owners=picked(); if(!owners.length){toast('Pick at least one task owner.');return}
-  const fields={title,notes:$('#fNotes').value.trim(),due,dept:$('#fDept').value,rep};
+  const time=$('#fTime').value; if(!time){toast('Add a deadline time.');return}
+  const co=$('#fCo').value||null;
+  if(co&&owners.length===1&&owners[0]===co){toast('The co-owner must be someone other than the main owner.');return}
+  const fields={title,notes:$('#fNotes').value.trim(),due,time,dept:$('#fDept').value,rep,co};
   const wantSlack=$('#fSlack').checked&&!$('#fSlackL').hidden;
   const old=editing?tasks.get(editing.id):null;
   const sibs=old?groupOf(old).filter(Boolean):[];
   const gid=(sibs.length?sibs[0].group:null)||(owners.length>1?newId('g'):null);
   const group=owners.length>1?gid:null;
-  const mk=o=>{const n={id:newId(),created:today(),by:old?old.by:me,done:false,...fields,owner:o};if(group)n.group=group;return n};
+  const mk=o=>{const n={id:newId(),created:today(),by:old?old.by:me,done:false,...fields,owner:o};if(n.co===o)n.co=null;if(group)n.group=group;return n};
   $('#dlg').close();
   const made=[]; let ok=true;
   for(const x of sibs){
     if(!owners.includes(x.owner)){await del(x.id);continue}
-    const n={...x,...fields}; if(group)n.group=group; else delete n.group; ok=(await put(n))&&ok;
+    const n={...x,...fields}; if(n.co===n.owner)n.co=null; if(group)n.group=group; else delete n.group; ok=(await put(n))&&ok;
   }
   for(const o of owners.filter(o=>!sibs.some(x=>x.owner===o))){const n=mk(o);made.push(n);ok=(await put(n))&&ok}
   const others=made.filter(t=>t.owner!==me);
   toast(old?'Task updated':owners.length>1?`Team task allocated to ${owners.length} people`:owners[0]===me?'Task added':`Allocated to ${nm(owners[0])}`);
+  const coNew=co&&co!==me&&P[co]&&P[co].s&&$('#fCoSlack').checked&&(!old||old.co!==co);
+  const coT=coNew?(made[0]||tasks.get(old.id)||null):null;
+  if(ok&&coT){const r=await notify(coT,others.length>0,true);if(!others.length||!wantSlack){if(r==='sent')toast(`Slack message sent to ${nm(co)} as co-owner`);return}}
   if(!ok||!wantSlack||!others.length)return;
   if(others.length===1){notify(others[0]);return}
   const res=[]; for(const t of others)res.push(await notify(t,true));
@@ -891,7 +919,7 @@ function pTot(){let s=0;document.querySelectorAll('#pRows .prow').forEach(r=>{s+
 function openPlan(t){
   planning=t.id; const c=current(t);
   $('#pTitle').textContent=t.title;
-  $('#pMeta').textContent=(isRec(t)?`Repeats: ${repLabel(t.rep)} · next due ${fmt(c.due)}`:`Deadline ${fmtL(t.due)}`)+(t.by&&t.by!==t.owner?` · from ${nm(t.by)}`:'');
+  $('#pMeta').textContent=(isRec(t)?`Repeats: ${repLabel(t.rep)} · next due ${dueTxt(c)}`:`Deadline ${dueTxtL(t)}`)+(t.by&&t.by!==t.owner?` · from ${nm(t.by)}`:'');
   const ent=Object.entries(t.plan||{}).sort();
   $('#pRows').innerHTML=(ent.length?ent:[[view==='mycal'&&selDay>=today()?selDay:today(),1]]).map(([d,h])=>prow(d,h)).join('');
   pTot(); $('#pdlg').showModal();
@@ -909,9 +937,9 @@ $('#pfrm').addEventListener('submit',e=>{
 /* ---------- events ---------- */
 function complete(id,occ,done){
   const t=tasks.get(id); if(!t)return;
-  if(occ&&isRec(t)){const dd={...(t.doneDates||{})};if(done)dd[occ]=today();else delete dd[occ];patch(id,{doneDates:dd});if(done)toast(occ<today()?'Marked complete, after the deadline':'Marked complete');return}
-  patch(id,done?{done:true,doneOn:today()}:{done:false,doneOn:null});
-  if(done)toast(t.due<today()?'Marked complete, after the deadline':'Marked complete');
+  if(occ&&isRec(t)){const dd={...(t.doneDates||{})},tt={...(t.doneTimes||{})};if(done){dd[occ]=today();tt[occ]=nowHM()}else{delete dd[occ];delete tt[occ]}patch(id,{doneDates:dd,doneTimes:tt});if(done)toast(pastDue({...t,due:occ})?'Marked complete, after the deadline':'Marked complete');return}
+  patch(id,done?{done:true,doneOn:today(),doneAt:nowHM()}:{done:false,doneOn:null,doneAt:null});
+  if(done)toast(pastDue(t)?'Marked complete, after the deadline':'Marked complete');
 }
 async function onClick(e){
   const b=e.target.closest('button'); if(!b)return;
@@ -936,7 +964,7 @@ async function onClick(e){
   else if(!t)return;
   else if(a==='edit')openDlg(t);
   else if(a==='plan')openPlan(t);
-  else if(a==='open'){if(canEdit(t))openDlg(t);else if(t.owner===me)openPlan(t);else toast(`${t.title}: owned by ${nm(t.owner)}, allocated by ${nm(t.by)}`)}
+  else if(a==='open'){if(canEdit(t))openDlg(t);else if(t.owner===me)openPlan(t);else toast(`${t.title}: owned by ${nm(t.owner)}${t.co?', co-owner '+nm(t.co):''}, allocated by ${nm(t.by)}`)}
   else if(a==='done')complete(t.id,b.dataset.occ,true);
   else if(a==='reopen')complete(t.id,b.dataset.occ,false);
   else if(a==='slack'){b.disabled=true;notify(t)}
@@ -960,7 +988,7 @@ const VIEWS=['home','board','mine','byme','mycal','bycal','scorecard','team'];
 const route=()=>{const h=location.hash.slice(1);view=VIEWS.includes(h)?h:'home';window.scrollTo(0,0);render()};
 window.addEventListener('hashchange',route);
 route();
-setInterval(render,60*60*1000);
+setInterval(()=>{if(!document.querySelector('dialog[open]')&&!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()},5*60*1000);
 }
 </script>
 </body>
