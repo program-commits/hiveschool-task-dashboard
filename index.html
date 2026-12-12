@@ -191,6 +191,32 @@ dialog label{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--mut
 dialog label input,dialog label select,dialog label textarea{color:var(--ink);font-weight:400}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .days{display:flex;gap:4px;flex-wrap:wrap}.days label{display:block}.days input{position:absolute;opacity:0}.days span{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:40px;border:1px solid var(--line);border-radius:99px;font-weight:700;cursor:pointer;color:var(--ink)}.days input:checked+span{background:var(--navy);color:#fff;border-color:var(--navy)}.days input:focus-visible+span{outline:3px solid var(--y)}
+.wide{width:min(1080px,97vw)}
+.phead{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.phead h2{margin-bottom:4px}
+.gcst{font-size:12px;font-weight:600;border-radius:99px;padding:4px 12px;background:var(--soft);border:1px solid var(--line);color:var(--mut);max-width:420px}
+.gcst.on{background:var(--grnbg);color:var(--grn);border-color:transparent}.gcst.warn{background:var(--ambbg);color:var(--amb);border-color:transparent}
+.wkbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wkbar b{font-size:15px}
+.lg2{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.lg2 i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.wkwrap{border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:min(50vh,540px);background:var(--card)}
+.wk{display:grid;grid-template-columns:46px repeat(var(--n),minmax(84px,1fr))}
+.wk .hd{position:sticky;top:0;z-index:4;background:var(--soft);padding:7px 4px;text-align:center;font-size:12px;font-weight:700;border-bottom:1px solid var(--line);border-left:1px solid var(--line);line-height:1.2}
+.wk .hd small{display:block;font-weight:500;color:var(--mut);font-size:11px}.wk .hd.td{color:var(--blue)}.wk .hd.dl small{color:var(--red);font-weight:700}
+.wk .c0{position:sticky;left:0;z-index:5;background:var(--soft);border-bottom:1px solid var(--line)}
+.gut{position:relative;background:var(--card)}.gut span{position:absolute;right:6px;font-size:10px;color:var(--mut);transform:translateY(-50%)}
+.dcol{position:relative;border-left:1px solid var(--line);cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none;background-image:repeating-linear-gradient(to bottom,transparent 0 43px,var(--line) 43px 44px)}
+.dcol.past{background-color:color-mix(in srgb,var(--soft) 70%,transparent)}
+.blk{position:absolute;left:3px;right:3px;border-radius:8px;padding:2px 6px;font-size:11px;line-height:1.25;overflow:hidden;pointer-events:none}
+.blk b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk.gev{background:repeating-linear-gradient(135deg,var(--soft) 0 6px,var(--card) 6px 12px);border:1px solid var(--line);color:var(--mut);z-index:1}
+.blk.oth{background:var(--blubg);color:var(--blue);z-index:1;left:45%;border:1px solid var(--card)}
+.blk.mine{left:16px;opacity:.94;background:var(--y);color:var(--yi);z-index:3;box-shadow:0 4px 12px #f9d34a66;pointer-events:auto;cursor:default}
+.blk.mine .rm{position:absolute;top:2px;right:2px;min-height:0;padding:0 6px;border:0;background:#0b0f3522;color:var(--yi);border-radius:6px;font-size:12px;line-height:18px}
+.blk.prev{background:var(--y);opacity:.6;z-index:3}
+.dlline{position:absolute;left:0;right:0;border-top:2px solid var(--red);z-index:2;pointer-events:none}.dlline span{position:absolute;right:3px;top:-16px;font-size:10px;font-weight:700;color:var(--red)}
+.nowline{position:absolute;left:0;right:0;border-top:2px solid var(--blue);z-index:2;pointer-events:none}
+.srow{display:grid;grid-template-columns:minmax(140px,1fr) 132px auto 132px 52px 44px;gap:6px;align-items:center}
+.srow input{min-width:0}.srow .hrs{text-align:right;font-weight:700}
+@media(max-width:600px){.srow{grid-template-columns:1fr 1fr 44px;}.srow .to,.srow .hrs{display:none}.srow input[type=date]{grid-column:1/-1}}
 dialog .olist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;max-height:230px;overflow:auto;padding:2px}
 dialog .olist label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px;color:var(--ink);cursor:pointer;min-height:44px}
 dialog .olist label:has(input:checked){border-color:var(--blue);background:var(--blubg)}
@@ -271,13 +297,16 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
   <div class="dfoot"><button type="button" id="fDel" class="sm">Delete task</button><span class="grow" style="flex-basis:20px"></span><button type="button" id="fCancel">Cancel</button><button class="pri" id="fSave">Save task</button></div>
 </form></dialog>
 
-<dialog id="pdlg"><form id="pfrm" method="dialog">
-  <h2>Plan your time</h2>
-  <div><b id="pTitle"></b><div class="note" id="pMeta"></div></div>
-  <div class="note">Pick the days you will work on this task and the hours for each day. They show on your calendar.</div>
+<dialog id="pdlg" class="wide"><form id="pfrm" method="dialog">
+  <div class="phead"><div style="flex:1 1 300px"><h2>Plan your time</h2><b id="pTitle"></b><div class="note" id="pMeta"></div></div><span class="gcst" id="gcStat"></span></div>
+  <div class="wkbar"><button type="button" class="sm" data-wk="-1" aria-label="Earlier">‹</button><button type="button" class="sm" data-wk="0">Today</button><button type="button" class="sm" data-wk="1" aria-label="Later">›</button><b id="wkLbl"></b><span class="grow"></span>
+    <span class="lg2"><span><i style="background:var(--y)"></i>This task</span><span><i style="background:var(--blubg)"></i>Your other tasks</span><span><i style="background:var(--soft);border:1px solid var(--line)"></i>Meetings</span><span><i style="background:var(--red)"></i>Deadline</span></span></div>
+  <div class="wkwrap" id="wkWrap"><div class="wk" id="wk"></div></div>
+  <div class="note">Drag on the calendar to block a slot, or click for one hour. Add as many slots, on as many days, as the task needs. You can also type them below.</div>
   <div id="pRows" style="display:grid;gap:8px"></div>
-  <div class="dfoot"><button type="button" id="pAdd" class="sm">Add a day</button><span class="hrs" id="pTot"></span></div>
-  <div class="dfoot"><span></span><span style="display:flex;gap:8px"><button type="button" id="pCancel">Cancel</button><button class="pri">Save plan</button></span></div>
+  <div class="dfoot"><button type="button" id="pAdd" class="sm">Add a slot</button><span class="hrs" id="pTot"></span></div>
+  <label class="chk" id="gcAddL" hidden><input type="checkbox" id="gcAdd"> Also put these slots on my Google Calendar, so people can see I am busy</label>
+  <div class="dfoot"><span></span><span style="display:flex;gap:8px"><button type="button" id="pCancel">Cancel</button><button class="pri" id="pSave">Save plan</button></span></div>
 </form></dialog>
 <dialog id="mdlg"><form id="mfrm" method="dialog">
   <h2 id="mT">Add a person</h2>
@@ -580,10 +609,11 @@ function nudge(to,by,miss){
   if(!text)return '';
   return `<div class="nudge"><div style="flex:1 1 320px"><div class="lbl"><span class="dot"></span>NUDGE</div><p>${text}</p></div><div class="x">${act}<button class="ghost" data-a="nudgeoff">Not now</button></div></div>`;
 }
+const slotTimes=(t,d)=>(Array.isArray(t.slots)?t.slots:[]).filter(x=>x.d===d).sort((a,b)=>a.s.localeCompare(b.s)).map(x=>`${tm(x.s)} to ${tm(x.e)}`).join(', ');
 function todayFocus(){
   const t0=today(), items=all().filter(t=>t.owner===me&&t.plan&&+t.plan[t0]>0).map(current);
   const tot=items.reduce((a,t)=>a+(+t.plan[t0]),0);
-  return `<div class="card focus"><div class="fl"><div class="note" style="color:inherit;font-weight:600">TODAY’S FOCUS</div><b>${hrs(tot)}</b><div>${fmtL(t0)}</div></div><ul>${items.length?items.map(t=>`<li><span><b>${esc(t.title)}</b> <span class="note">· due ${dueTxt(t)}</span></span><span class="hrs">${hrs(+t.plan[t0])}</span></li>`).join(''):'<li class="note">No hours planned for today. Use “Plan time” on any task allocated to you.</li>'}</ul></div>`;
+  return `<div class="card focus"><div class="fl"><div class="note" style="color:inherit;font-weight:600">TODAY’S FOCUS</div><b>${hrs(tot)}</b><div>${fmtL(t0)}</div></div><ul>${items.length?items.map(t=>`<li><span><b>${esc(t.title)}</b> <span class="note">· due ${dueTxt(t)}</span>${slotTimes(t,t0)?`<div class="note">${slotTimes(t,t0)}</div>`:''}</span><span class="hrs">${hrs(+t.plan[t0])}</span></li>`).join(''):'<li class="note">No hours planned for today. Use “Plan time” on any task allocated to you.</li>'}</ul></div>`;
 }
 function home(){
   const rs=rows(), t0=today(), to=rs.filter(mineT), by=rs.filter(t=>t.by===me&&t.owner!==me);
@@ -686,12 +716,12 @@ function mycal(){
   hero(`My tasks calendar · ${monthName(calM)}`,`${esc(nm(me))}’s <em>month</em>`,'Yellow blocks are hours you planned; the rest are deadlines. Pick a date to see that day’s plan.',`<button class="ybtn" data-a="new">${ic('plus',16)} Add task</button>`);
   kpis(dl.filter(t=>t.due.slice(0,7)===calM),' this month',[[hrs(mh),'Hours planned','y']]);
   const byDay={}; dl.forEach(t=>(byDay[t.due]=byDay[t.due]||[]).push(t));
-  const dayHtml=k=>(plans[k]||[]).map(([t,h])=>`<button class="chip c-plan" data-a="plan" data-id="${esc(t.id)}" title="${hrs(h)} on ${esc(t.title)}">${hrs(h)} · ${esc(t.title)}</button>`).join('')+(byDay[k]||[]).map(t=>chip(t)).join('');
+  const dayHtml=k=>(plans[k]||[]).map(([t,h])=>{const st=slotTimes(t,k);return `<button class="chip c-plan" data-a="plan" data-id="${esc(t.id)}" title="${esc(st||hrs(h))} on ${esc(t.title)}">${st?`<b>${esc(st.split(' to ')[0])}</b>`:hrs(h)} · ${esc(t.title)}</button>`}).join('')+(byDay[k]||[]).map(t=>chip(t)).join('');
   let h=mstrip(yearCounts(mineT))+calCard('<span><i style="background:var(--y)"></i>Planned hours</span>',grid(dayHtml,tot),agenda(dayHtml,tot));
   const pl=plans[selDay]||[], due=byDay[selDay]||[];
   h+=sec('clock',fmtL(selDay),`${hrs(tot(selDay))} planned · ${due.length} deadline${due.length===1?'':'s'}`);
   if(!pl.length&&!due.length)h+=card(`<div class="empty">Nothing planned or due on this day.</div>`);
-  else h+=card(`<table class="stack"><thead><tr><th>Task</th><th class="num">Hours</th><th>Deadline</th><th>Stage</th><th></th></tr></thead><tbody>${[...pl.map(([t,hh])=>[current(t),hh]),...due.filter(t=>!pl.some(([p])=>p.id===t.id)).map(t=>[t,0])].map(([t,hh])=>`<tr><td class="t"><b>${esc(t.title)}</b><small>${esc(t.dept)}${t.by&&t.by!==me?` · from ${esc(nm(t.by))}`:''}</small></td><td class="num hrs">${hh?hrs(hh):''}</td><td class="nw">${dueTxt(t)}</td><td>${pill(stage(t))}</td><td><div class="acts">${t.done?'':`<button class="sm pri" data-a="done" data-id="${esc(t.id)}"${t.occ?` data-occ="${esc(t.occ)}"`:''}>Mark complete</button>`}<button class="sm" data-a="plan" data-id="${esc(t.id)}">Plan time</button></div></td></tr>`).join('')}</tbody></table>`);
+  else h+=card(`<table class="stack"><thead><tr><th>Task</th><th class="num">Hours</th><th>Deadline</th><th>Stage</th><th></th></tr></thead><tbody>${[...pl.map(([t,hh])=>[current(t),hh]),...due.filter(t=>!pl.some(([p])=>p.id===t.id)).map(t=>[t,0])].map(([t,hh])=>`<tr><td class="t"><b>${esc(t.title)}</b><small>${esc(t.dept)}${t.by&&t.by!==me?` · from ${esc(nm(t.by))}`:''}</small></td><td class="num hrs">${hh?hrs(hh):''}${hh&&slotTimes(t,selDay)?`<div class="note" style="font-weight:400">${slotTimes(t,selDay)}</div>`:''}</td><td class="nw">${dueTxt(t)}</td><td>${pill(stage(t))}</td><td><div class="acts">${t.done?'':`<button class="sm pri" data-a="done" data-id="${esc(t.id)}"${t.occ?` data-occ="${esc(t.occ)}"`:''}>Mark complete</button>`}<button class="sm" data-a="plan" data-id="${esc(t.id)}">Plan time</button></div></td></tr>`).join('')}</tbody></table>`);
   return h;
 }
 function bycal(){
@@ -913,25 +943,178 @@ async function restorePerson(k){
   if(await saveTeam())toast(`${p.n} is back on the team`);
 }
 
-/* ---------- plan dialog ---------- */
-function prow(d,h){return `<div class="prow"><input type="date" value="${esc(d)}" aria-label="Date"><input type="number" min="0.5" max="16" step="0.5" value="${esc(h)}" aria-label="Hours"><button type="button" class="sm" data-rm aria-label="Remove day">✕</button></div>`}
-function pTot(){let s=0;document.querySelectorAll('#pRows .prow').forEach(r=>{s+=+r.children[1].value||0});$('#pTot').textContent='Total '+hrs(s)}
+/* ---------- plan dialog: week view with slots ---------- */
+const H0=7, H1=23, PX=44; // calendar hours 7am to 11pm, 44px per hour
+const hm2m=h=>{const [a,b]=(h||'0:0').split(':').map(Number);return a*60+(b||0)};
+const m2hm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const slotH=x=>Math.max(0,(hm2m(x.e)-hm2m(x.s))/60);
+const slotsOf=t=>Array.isArray(t.slots)&&t.slots.length?t.slots:Object.entries(t.plan||{}).filter(([,h])=>+h>0).map(([d,h])=>({d,s:'10:00',e:m2hm(Math.min(H1*60,600+Math.round(+h*2)*30))}));
+let pSlots=[], pOrig=[], wkStart=today(), wkN=7, gcMcp=null, gcState='idle', gcMsg='', gcErr=null;
+const gcCache=new Map();
+function wkAlign(d){if(wkN!==7)return d;const x=parse(d);return addD(d,-((x.getDay()+6)%7))}
+async function gcInit(){
+  if(gcState!=='idle')return;
+  gcState='loading';
+  try{const m=await window.claude.use('mcp');gcMcp=m||null}catch(e){gcMcp=null}
+  gcState=gcMcp?'ready':'none';
+}
+function gcPayload(r){
+  let p=r&&r.payload!==undefined?r.payload:r;
+  if(typeof p==='string'){try{p=JSON.parse(p)}catch(e){}}
+  if(p&&!Array.isArray(p)&&p.content&&Array.isArray(p.content)){const t=p.content.find(c=>c.type==='text');if(t){try{p=JSON.parse(t.text)}catch(e){}}}
+  return p;
+}
+function gcWhy(e){
+  const c=e&&e.code;
+  return c==='server_not_connected'?'Connect Google Calendar in claude.ai Settings, Connectors to see your meetings here.':c==='needs_reauth'?'Reconnect Google Calendar in claude.ai Settings, Connectors.':(c==='approval_required'||c==='not_in_manifest'||c==='blocked_by_policy')?'Google Calendar was not allowed for this page.':'Google Calendar did not answer, so meetings are not shown.';
+}
+async function gcLoad(from,days){
+  const key=from+'|'+days;
+  if(gcCache.has(key))return gcCache.get(key);
+  await gcInit();
+  if(!gcMcp){gcMsg='Google Calendar is not available in this view.';return null}
+  const out=[]; let tok=null;
+  try{
+    for(let i=0;i<4;i++){
+      const inp={startTime:from+'T00:00:00',endTime:addD(from,days)+'T00:00:00',pageSize:250,orderBy:'startTime'}; if(tok)inp.pageToken=tok;
+      const p=gcPayload(await gcMcp.callTool('Google Calendar','list_events',inp));
+      const ev=(p&&(p.events||p.items))||(Array.isArray(p)?p:[]);
+      ev.forEach(x=>{
+        if(!x||x.status==='cancelled'||!x.start||!x.start.dateTime||!x.end||!x.end.dateTime)return;
+        if(x.eventType&&!['DEFAULT','FOCUS_TIME','OUT_OF_OFFICE','FROM_GMAIL'].includes(x.eventType))return;
+        if((x.attendees||[]).some(a=>a.self&&a.responseStatus==='declined'))return;
+        const a=new Date(x.start.dateTime), b=new Date(x.end.dateTime); if(isNaN(a)||isNaN(b))return;
+        out.push({id:String(x.id||''),title:String(x.summary||'Busy'),d:ymd(a),s:a.getHours()*60+a.getMinutes(),e:ymd(b)===ymd(a)?b.getHours()*60+b.getMinutes():24*60});
+      });
+      tok=p&&p.nextPageToken; if(!tok)break;
+    }
+  }catch(e){gcErr=e;gcMsg=gcWhy(e);return null}
+  gcErr=null; gcMsg='';
+  gcCache.set(key,out); return out;
+}
+function otherSlots(){
+  const o=[]; all().filter(x=>x.owner===me&&x.id!==planning).forEach(x=>slotsOf(x).forEach(z=>{if(Array.isArray(x.slots)&&x.slots.length)o.push({...z,title:x.title})}));
+  return o;
+}
+let gcShown=null;
+function drawWeek(){
+  const t=tasks.get(planning); if(!t)return;
+  const days=Array.from({length:wkN},(_,i)=>addD(wkStart,i)), t0=today(), c=current(t);
+  const dls=isRec(t)?occ(t,days[0],days[days.length-1]):(t.due>=days[0]&&t.due<=days[days.length-1]?[t.due]:[]);
+  const own=pSlots.map((x,i)=>({...x,i}));
+  const oth=otherSlots(), ev=gcShown||[];
+  const H=(H1-H0)*PX, top=m=>(Math.max(H0*60,Math.min(H1*60,m))-H0*60)/60*PX;
+  $('#wkLbl').textContent=wkN===7?`${fmt(days[0])} to ${fmt(days[6])}`:`${fmtL(days[0])} to ${fmtL(days[days.length-1])}`;
+  let h=`<div class="hd c0"></div>`+days.map(d=>`<div class="hd ${d===t0?'td':''} ${dls.includes(d)?'dl':''}">${parse(d).toLocaleDateString('en-GB',{weekday:'short'})} ${parse(d).getDate()}<small>${dls.includes(d)?'Deadline':own.filter(x=>x.d===d).length?hrs(own.filter(x=>x.d===d).reduce((a,x)=>a+slotH(x),0))+' planned':'&nbsp;'}</small></div>`).join('');
+  h+=`<div class="gut" style="height:${H}px">${Array.from({length:H1-H0},(_,i)=>i?`<span style="top:${i*PX}px">${tm(pad(H0+i)+':00')}</span>`:'').join('')}</div>`;
+  for(const d of days){
+    let col='';
+    ev.filter(x=>x.d===d&&x.e>H0*60&&x.s<H1*60).forEach(x=>{col+=`<div class="blk gev" style="top:${top(x.s)}px;height:${Math.max(14,top(x.e)-top(x.s)-2)}px"><b>${esc(x.title)}</b>${tm(m2hm(x.s))}</div>`});
+    oth.filter(x=>x.d===d).forEach(x=>{col+=`<div class="blk oth" style="top:${top(hm2m(x.s))}px;height:${Math.max(14,top(hm2m(x.e))-top(hm2m(x.s))-2)}px"><b>${esc(x.title)}</b></div>`});
+    own.filter(x=>x.d===d).forEach(x=>{col+=`<div class="blk mine" style="top:${top(hm2m(x.s))}px;height:${Math.max(16,top(hm2m(x.e))-top(hm2m(x.s))-2)}px"><b>${tm(x.s)} to ${tm(x.e)}</b>${hrs(slotH(x))}<button type="button" class="rm" data-rmslot="${x.i}" aria-label="Remove slot">✕</button></div>`});
+    if(dls.includes(d)){const dm=t.time?hm2m(t.time):H1*60;col+=`<div class="dlline" style="top:${Math.min(H-2,top(dm))}px"><span>Due${t.time?' '+tm(t.time):''}</span></div>`}
+    if(d===t0){const n=new Date(),nm_=n.getHours()*60+n.getMinutes();if(nm_>H0*60&&nm_<H1*60)col+=`<div class="nowline" style="top:${top(nm_)}px"></div>`}
+    h+=`<div class="dcol ${d<t0?'past':''}" data-d="${d}" style="height:${H}px">${col}</div>`;
+  }
+  const g=$('#wk'); g.style.setProperty('--n',wkN); g.innerHTML=h;
+  const st=$('#gcStat');
+  if(gcShown){st.className='gcst on';st.textContent=`Showing ${gcShown.length} Google Calendar meeting${gcShown.length===1?'':'s'}`}
+  else if(gcMsg){st.className='gcst warn';st.textContent=gcMsg}
+  else{st.className='gcst';st.textContent='Loading your Google Calendar…'}
+}
+async function loadWeek(){
+  const from=wkStart, n=wkN; gcShown=null; drawWeek();
+  const ev=await gcLoad(from,n);
+  if(planning&&from===wkStart&&n===wkN){gcShown=ev;drawWeek()}
+  $('#gcAddL').hidden=!gcMcp||!!(gcErr&&gcErr.code==='server_not_connected');
+}
+function srow(x,i){return `<div class="srow" data-i="${i}"><input type="date" value="${esc(x.d)}" aria-label="Date" data-f="d"><input type="time" step="900" value="${esc(x.s)}" aria-label="Start" data-f="s"><span class="to note">to</span><input type="time" step="900" value="${esc(x.e)}" aria-label="End" data-f="e"><span class="hrs">${hrs(slotH(x))}</span><button type="button" class="sm" data-rmslot="${i}" aria-label="Remove slot">✕</button></div>`}
+function drawRows(){
+  pSlots.sort((a,b)=>(a.d+a.s).localeCompare(b.d+b.s));
+  $('#pRows').innerHTML=pSlots.length?pSlots.map(srow).join(''):'<div class="note">No slots yet. Drag on the calendar above, or use “Add a slot”.</div>';
+  pTot();
+}
+function pTot(){const s=pSlots.reduce((a,x)=>a+slotH(x),0);$('#pTot').textContent=`${pSlots.length} slot${pSlots.length===1?'':'s'} · total ${hrs(s)}`}
+function addSlot(x){
+  pSlots.push(x); drawRows(); drawWeek();
+  const clash=(gcShown||[]).find(m=>m.d===x.d&&m.s<hm2m(x.e)&&m.e>hm2m(x.s));
+  if(clash)toast(`Heads up: this overlaps “${clash.title}”.`);
+}
 function openPlan(t){
   planning=t.id; const c=current(t);
   $('#pTitle').textContent=t.title;
   $('#pMeta').textContent=(isRec(t)?`Repeats: ${repLabel(t.rep)} · next due ${dueTxt(c)}`:`Deadline ${dueTxtL(t)}`)+(t.by&&t.by!==t.owner?` · from ${nm(t.by)}`:'');
-  const ent=Object.entries(t.plan||{}).sort();
-  $('#pRows').innerHTML=(ent.length?ent:[[view==='mycal'&&selDay>=today()?selDay:today(),1]]).map(([d,h])=>prow(d,h)).join('');
-  pTot(); $('#pdlg').showModal();
+  pSlots=slotsOf(t).map(x=>({...x})); pOrig=(t.slots||[]).map(x=>({...x}));
+  wkN=window.innerWidth<700?3:7;
+  const first=view==='mycal'&&selDay>=today()?selDay:today();
+  wkStart=wkAlign(first);
+  $('#gcAdd').checked=ls.get('ctd.gcadd')==='1';
+  drawRows(); $('#pdlg').showModal();
+  loadWeek();
+  setTimeout(()=>{const w=$('#wkWrap');w.scrollTop=(Math.max(H0,Math.min(new Date().getHours()-1,H1-6))-H0)*PX},0);
 }
-$('#pRows').addEventListener('input',pTot);
-$('#pRows').addEventListener('click',e=>{if(e.target.closest('[data-rm]')){e.target.closest('.prow').remove();pTot()}});
-$('#pAdd').addEventListener('click',()=>{const ds=[...document.querySelectorAll('#pRows .prow')].map(r=>r.children[0].value).filter(Boolean).sort();const nx=ds.length?addD(ds[ds.length-1],1):today();$('#pRows').insertAdjacentHTML('beforeend',prow(nx,1));pTot()});
+$('#pdlg').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  if(b.dataset.wk!==undefined){const n=+b.dataset.wk;wkStart=n?addD(wkStart,n*wkN):wkAlign(today());loadWeek();return}
+  if(b.dataset.rmslot!==undefined){e.stopPropagation();pSlots.splice(+b.dataset.rmslot,1);drawRows();drawWeek()}
+});
+$('#pRows').addEventListener('change',e=>{
+  const r=e.target.closest('.srow'); if(!r)return; const x=pSlots[+r.dataset.i]; if(!x)return;
+  x[e.target.dataset.f]=e.target.value;
+  if(e.target.dataset.f==='s'&&hm2m(x.e)<=hm2m(x.s))x.e=m2hm(Math.min(24*60-15,hm2m(x.s)+60));
+  drawRows(); if(x.d<wkStart||x.d>=addD(wkStart,wkN)){wkStart=wkAlign(x.d);loadWeek()}else drawWeek();
+});
+let drag=null;
+const yMin=(e,col)=>{const r=col.getBoundingClientRect();return Math.max(H0*60,Math.min(H1*60-30,H0*60+Math.floor((e.clientY-r.top)/PX*2)*30))};
+$('#wk').addEventListener('pointerdown',e=>{
+  const col=e.target.closest('.dcol'); if(!col||e.target.closest('.blk.mine')||e.button>0)return;
+  const m=yMin(e,col); const el=document.createElement('div'); el.className='blk prev'; col.appendChild(el);
+  drag={col,a:m,b:m+30,moved:false,el,y:e.clientY}; place();
+});
+function place(){if(!drag)return;const lo=Math.min(drag.a,drag.b-30),hi=Math.max(drag.a+30,drag.b);drag.el.style.top=(lo-H0*60)/60*PX+'px';drag.el.style.height=(hi-lo)/60*PX-2+'px';drag.el.textContent=`${tm(m2hm(lo))} to ${tm(m2hm(hi))}`}
+window.addEventListener('pointermove',e=>{if(!drag)return;if(Math.abs(e.clientY-drag.y)>6)drag.moved=true;const m=yMin(e,drag.col);drag.b=m>=drag.a?m+30:m;place()});
+window.addEventListener('pointerup',()=>{
+  if(!drag)return; const d=drag; drag=null; d.el.remove();
+  let lo=Math.min(d.a,d.b), hi=Math.max(d.a+30,d.b);
+  if(!d.moved){lo=d.a;hi=Math.min(H1*60,d.a+60)}
+  addSlot({d:d.col.dataset.d,s:m2hm(lo),e:m2hm(hi)});
+});
+window.addEventListener('pointercancel',()=>{if(drag){drag.el.remove();drag=null}});
+$('#pAdd').addEventListener('click',()=>{
+  const last=pSlots[pSlots.length-1];
+  addSlot(last?{d:addD(last.d,1),s:last.s,e:last.e}:{d:today()<wkStart?wkStart:today(),s:'10:00',e:'11:00'});
+});
 $('#pCancel').addEventListener('click',()=>$('#pdlg').close());
-$('#pfrm').addEventListener('submit',e=>{
-  e.preventDefault(); const plan={};
-  document.querySelectorAll('#pRows .prow').forEach(r=>{const d=r.children[0].value,h=+r.children[1].value;if(d&&h>0)plan[d]=(plan[d]||0)+h});
-  patch(planning,{plan}); $('#pdlg').close(); toast('Plan saved to your calendar');
+$('#pdlg').addEventListener('close',()=>{planning=null;drag=null});
+$('#pfrm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const id=planning, t=tasks.get(id); if(!t)return;
+  const bad=pSlots.find(x=>!x.d||!x.s||!x.e||hm2m(x.e)<=hm2m(x.s));
+  if(bad){toast('Each slot needs a date, and an end time after its start time.');return}
+  const slots=pSlots.map(x=>({d:x.d,s:x.s,e:x.e,...(x.ev?{ev:x.ev}:{})}));
+  const plan={}; slots.forEach(x=>{plan[x.d]=Math.round(((plan[x.d]||0)+slotH(x))*100)/100});
+  const toGc=!$('#gcAddL').hidden&&$('#gcAdd').checked; ls.set('ctd.gcadd',toGc?'1':'0');
+  $('#pdlg').close();
+  await patch(id,{slots,plan});
+  toast('Plan saved to your calendar');
+  if(!gcMcp)return;
+  // keep Google Calendar in step: remove events for slots that went or changed, add events for new ones
+  const keep=new Set(slots.filter(x=>x.ev&&pOrig.some(o=>o.ev===x.ev&&o.d===x.d&&o.s===x.s&&o.e===x.e)).map(x=>x.ev));
+  const gone=pOrig.filter(o=>o.ev&&!keep.has(o.ev));
+  const add=toGc?slots.filter(x=>!x.ev||!keep.has(x.ev)):[];
+  if(!gone.length&&!add.length)return;
+  let made=0, fail=null;
+  for(const o of gone){try{await gcMcp.callTool('Google Calendar','delete_event',{eventId:o.ev,notificationLevel:'NONE'})}catch(x){if(!fail)fail=x}}
+  slots.forEach(x=>{if(x.ev&&!keep.has(x.ev))delete x.ev});
+  for(const x of add){
+    try{
+      const r=gcPayload(await gcMcp.callTool('Google Calendar','create_event',{summary:`Task: ${t.title}`,description:`Planned on the Company task dashboard. Deadline: ${dueTxtL(current(t))}. ${APP_URL}`,startTime:`${x.d}T${x.s}:00`,endTime:`${x.d}T${x.e}:00`,availability:'AVAILABILITY_BUSY',notificationLevel:'NONE'}));
+      const evId=r&&(r.id||(r.event&&r.event.id)); if(evId){x.ev=String(evId);made++}
+    }catch(y){if(!fail)fail=y}
+  }
+  await patch(id,{slots});
+  gcCache.clear();
+  toast(fail?`Plan saved. ${gcWhy(fail)}`:made?`Plan saved and ${made} slot${made>1?'s':''} added to your Google Calendar`:'Plan saved and your Google Calendar updated');
 });
 
 /* ---------- events ---------- */

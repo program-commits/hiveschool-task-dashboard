@@ -32,3 +32,7 @@ People, roles, Slack user IDs and department membership are set at the top of th
 
 - Pick several owners in the Allocate dialog (or "All team" + Select all) to make a team task. Each person gets their own copy, linked by a shared `group` id, so completion and the scorecard stay per person. Editing applies to every copy; unticking someone deletes their copy.
 - The page owner can add, edit, remove and restore people on the "Team and logins" page. The list lives in the shared doc `config/team` (writable by the owner only); without it the built-in defaults are used. Removed people keep their past tasks.
+
+## Planning time
+
+"Plan time" opens a week view. Drag to block a slot (or click for one hour), add as many slots on as many days as a task needs, or type them in. Each viewer's own Google Calendar connector (if connected on claude.ai) shows their meetings in the view, and can optionally add the planned slots to their Google Calendar. Meetings are only shown in the viewer's browser and are never saved to the shared data. Slots are stored on the task as `slots: [{d, s, e, ev?}]`, and `plan` keeps the hours per day.
