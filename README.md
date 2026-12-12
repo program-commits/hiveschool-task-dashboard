@@ -1,38 +1,23 @@
 # Company task dashboard
 
-A shared task tracker for the HiveSchool team. Each person signs in, gets their own dashboard, allocates tasks to anyone with an owner, department, deadline and optional repeat schedule, plans hours against their own tasks, and tracks monthly on-time rates.
+HiveSchool's task dashboard: allocate tasks with a deadline (date and time), an owner, an optional co-owner and a department; team tasks for several people; repeating tasks; a week planner for time slots; calendars; and a monthly scorecard per person.
 
-Live page: https://claude.ai/artifact/MDLBHWqD31x1RmfcifruAf
+## Layout
 
-## What is in this repository
+- `web/`: the website. Sign-in, data and live updates come from Supabase. Hosted from this folder.
+  - `web/config.js`: the Supabase project address and its public anon key.
+  - `web/vendor/`: the Supabase browser library, served with the site.
+- `supabase/migrations/`: database tables and row level security. Each person can read only tasks they allocated, own or co-own (plus the other copies of their team tasks); admins can read everything.
+- `supabase/functions/team/`: server actions that need the service role: create a login, reset a password, remove or restore a person, save a mobile number, and send Slack messages.
+- `artifact/`: the earlier claude.ai version, which uses claude.ai sign-in and connectors instead of Supabase.
 
-| File | Purpose |
-|---|---|
-| `index.html` | The whole app: layout, styles and script in one file. |
+## Logins
 
-## How it runs
+Everyone signs in with their hiveschool.co email. Admins create logins on the Team page; each new login gets a random one-time password, shown once to the admin, and the person must choose their own password and add a mobile number at first sign-in. People can change their password from the sidebar. A forgotten password can be reset with a text-message code (needs an SMS provider in Supabase Auth, Phone) or by an admin from the Team page.
 
-The page is published as a Claude artifact. It relies on the claude.ai artifact runtime for three things:
+## Settings outside the code
 
-- **Sign-in** (`user` capability): each person's Claude account is linked to a team member name, stored in the `members` collection.
-- **Shared data** (`db` capability): tasks live in the `tasks` collection, one document per task.
-- **Slack alerts** (`mcp` capability): when a task is allocated, the page sends the owner a direct message through the allocator's own Slack connector.
-
-Opened anywhere else, the page falls back to saving tasks in the browser only, with a "Viewing as" picker instead of sign-in.
-
-## Updating the live page
-
-Edit `index.html`, then republish it to the same artifact from Claude. The capability declaration (db rules, user profile scope, Slack tool) is stored on the artifact, not in this file.
-
-## Team and departments
-
-People, roles, Slack user IDs and department membership are set at the top of the script in `index.html` (`PEOPLE` and `DM`). Utkarsh and Jahnvi have no Slack ID yet.
-
-## Team tasks and people
-
-- Pick several owners in the Allocate dialog (or "All team" + Select all) to make a team task. Each person gets their own copy, linked by a shared `group` id, so completion and the scorecard stay per person. Editing applies to every copy; unticking someone deletes their copy.
-- The page owner can add, edit, remove and restore people on the "Team and logins" page. The list lives in the shared doc `config/team` (writable by the owner only); without it the built-in defaults are used. Removed people keep their past tasks.
-
-## Planning time
-
-"Plan time" opens a week view. Drag to block a slot (or click for one hour), add as many slots on as many days as a task needs, or type them in. Each viewer's own Google Calendar connector (if connected on claude.ai) shows their meetings in the view, and can optionally add the planned slots to their Google Calendar. Meetings are only shown in the viewer's browser and are never saved to the shared data. Slots are stored on the task as `slots: [{d, s, e, ev?}]`, and `plan` keeps the hours per day.
+- Supabase, Authentication: turn off "Allow new users to sign up" (admins create logins), and set the Site URL to the site's address.
+- Supabase, Authentication, Phone: add an SMS provider (for example Twilio) for the forgot-password codes.
+- Supabase, Edge Functions, Secrets: `SLACK_BOT_TOKEN` (a Slack app bot token with `chat:write`) and `APP_URL` (the site's address).
+- Google Calendar: create an OAuth client ID (Web application) in Google Cloud with the site's address as an authorised JavaScript origin, and paste it on the Team page.
