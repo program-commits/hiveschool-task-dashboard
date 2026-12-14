@@ -127,6 +127,17 @@ button.sm{min-height:34px;padding:4px 12px;font-size:13px;border-radius:99px}
 .seg{display:inline-flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px;flex-wrap:wrap}
 .seg button{border:0;min-height:34px;padding:4px 14px;border-radius:99px;font-size:14px;font-weight:600;background:none;color:var(--mut)}
 .seg button.on{background:var(--navy);color:#fff}
+.c-tixpost{background:#efe7ff;color:#6a3fd0}
+td .pill+.pill{margin-top:6px}td .pill{display:inline-block}
+.tlist{display:grid;gap:12px;max-height:52vh;overflow:auto}
+.tk{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px;background:var(--card)}
+.tk.solved{background:var(--soft)}
+.tk .tkh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.tk p{margin:0;white-space:pre-wrap;font-size:15px}
+.tk .tkr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tk .tkr input{min-height:38px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
+.tk .tkr input[type=time]{width:8.8em}.tk .tkr input.grow{flex:1;min-width:12em}
+.tklate{color:var(--red);font-weight:700}
 .gbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:22px 0 4px}
 
 /* tables */
@@ -141,7 +152,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--blubg);color:var(--blue);margin-right:4px;vertical-align:1px}
 .nw{white-space:nowrap}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
-.p-al{background:var(--blubg);color:var(--blue)}.p-ok{background:var(--grnbg);color:var(--grn)}.p-late{background:var(--ambbg);color:var(--amb)}.p-miss{background:var(--redbg);color:var(--red)}
+.p-al{background:var(--blubg);color:var(--blue)}.p-ok{background:var(--grnbg);color:var(--grn)}.p-late{background:var(--ambbg);color:var(--amb)}.p-miss{background:var(--redbg);color:var(--red)}.p-tix{background:#efe7ff;color:#6a3fd0}.p-sol{background:var(--soft);color:var(--mut)}
 .acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .gh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--line)}
 .gh h3{font-size:17px}.gh small{color:var(--mut);font-size:13px}
@@ -339,6 +350,12 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
   <h2 id="cT">Login</h2><div id="cBody"></div>
   <div class="dfoot"><button type="button" id="cCopy">Copy</button><button type="button" class="pri" id="cClose">Done</button></div>
 </form></dialog>
+<dialog id="tdlg"><form id="tfrm" method="dialog">
+  <div id="tHead"></div>
+  <div id="tList" class="tlist"></div>
+  <div id="tNew" style="display:grid;gap:10px"><label>Raise a new ticket<textarea id="tText" rows="3" placeholder="What needs fixing, or the extra information the owner needs"></textarea></label></div>
+  <div class="dfoot"><span class="note" id="tMsg"></span><span style="display:flex;gap:8px"><button type="button" id="tClose">Close</button><button class="pri" id="tRaise">Raise ticket</button></span></div>
+</form></dialog>
 <dialog id="chdlg"><form id="chfrm" method="dialog">
   <h2>Change password</h2>
   <label>Current password<input id="chOld" type="password" autocomplete="current-password" required></label>
@@ -438,13 +455,20 @@ const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinute
 const tm=h=>{if(!h)return '';const [H,M]=h.split(':').map(Number);return `${H%12||12}${M?':'+pad(M):''}${H<12?'am':'pm'}`};
 const dueTxt=t=>fmt(t.due)+(t.time?', '+tm(t.time):'');
 const dueTxtL=t=>fmtL(t.due)+(t.time?', '+tm(t.time):'');
-const pastDue=t=>{const t0=today();return t.due<t0||(t.due===t0&&!!t.time&&nowHM()>t.time)};
+const tix=t=>Array.isArray(t.tickets)?t.tickets:[];
+const openTix=t=>tix(t).filter(x=>x.status==='open');
+const tixLate=x=>{if(!x.due)return false;const t0=today();return x.due<t0||(x.due===t0&&nowHM()>(x.time||'23:59'))};
+const tixDue=x=>x.due?fmt(x.due)+(x.time?', '+tm(x.time):''):'';
+const canRaise=t=>admin||t.by===me||t.owner===me||t.co===me;
+const canSolve=t=>t.owner===me||t.co===me;
+const pastDue=t=>{if(t.tixpost&&!t.done)return openTix(t).some(tixLate);const t0=today();return t.due<t0||(t.due===t0&&!!t.time&&nowHM()>t.time)};
 const mineT=t=>t.owner===me||t.co===me;
 function stage(t){
+  if(t.tixpost&&!t.done) return 'tixpost';
   if(t.done) return (t.doneOn&&t.due&&(t.doneOn>t.due||(t.doneOn===t.due&&t.time&&t.doneAt&&t.doneAt>t.time)))?'late':'ok';
   return pastDue(t)?'miss':'al';
 }
-const STAGE={al:['Task allocated','p-al'],ok:['Completed','p-ok'],late:['Completed late','p-late'],miss:['Deadline missed','p-miss']};
+const STAGE={al:['Task allocated','p-al'],ok:['Completed','p-ok'],late:['Completed late','p-late'],miss:['Deadline missed','p-miss'],tixpost:['Ticket raised after completion','p-tix']};
 const pill=s=>`<span class="pill ${STAGE[s][1]}">${STAGE[s][0]}</span>`;
 const boss=()=>admin;
 const canEdit=t=>admin||t.by===me;
@@ -587,12 +611,15 @@ function rowHtml(t,col){
   const second=col==='dept'?`<td>${esc(t.dept)}</td>`:`<td><div class="own">${av(t.owner,1)}<span>${esc(nm(t.owner))}<small>${esc(t.dept)}</small></span></div></td>`;
   const id=esc(t.id), o=t.occ?` data-occ="${esc(t.occ)}"`:'';
   const btn=[];
-  if(canTick(t))btn.push(t.done?`<button class="sm" data-a="reopen" data-id="${id}"${o}>Reopen</button>`:`<button class="sm pri" data-a="done" data-id="${id}"${o}>Mark complete</button>`);
+  const ot=openTix(t);
+  if(ot.length)meta.push(`<span class="tag">${ic('flag',11)} Tickets</span>${ot.length} open${ot.some(tixLate)?' · <b style="color:var(--red)">past ticket deadline</b>':ot.some(x=>!x.due)?' · deadline not set':''}`);
+  if(canTick(t)&&!(ot.length&&!t.done))btn.push(t.done?`<button class="sm" data-a="reopen" data-id="${id}"${o}>Reopen</button>`:`<button class="sm pri" data-a="done" data-id="${id}"${o}>Mark complete</button>`);
+  if(canRaise(t)||tix(t).length)btn.push(`<button class="sm${ot.length&&canSolve(t)?' pri':''}" data-a="tickets" data-id="${id}">${ot.length?`Tickets (${ot.length})`:tix(t).length?'Tickets':'Raise ticket'}</button>`);
   if(t.owner===me)btn.push(`<button class="sm" data-a="plan" data-id="${id}">Plan time</button>`);
   if(canEdit(t))btn.push(`<button class="sm" data-a="edit" data-id="${id}">Edit</button>`);
   if(col==='owner2'&&t.owner!==me&&t.slack==='failed'&&P[t.owner].s)btn.push(`<button class="sm" data-a="slack" data-id="${id}">Send Slack</button>`);
   return `<tr><td class="t"><b>${esc(t.title)}</b>${t.notes?`<small>${esc(t.notes)}</small>`:''}${meta.length?`<small>${meta.join(' · ')}</small>`:''}</td>${second}
-  <td class="nw">${isRec(t)?'<span class="note">Next</span> ':''}<b>${fmt(t.due)}</b>${t.time?`<div class="note">by ${tm(t.time)}</div>`:''}${t.done&&t.doneOn?`<div class="note">Done ${fmt(t.doneOn)}${t.doneAt?', '+tm(t.doneAt):''}</div>`:''}</td><td>${pill(s)}</td><td><div class="acts">${btn.join('')}</div></td></tr>`;
+  <td class="nw">${isRec(t)?'<span class="note">Next</span> ':''}<b>${fmt(t.due)}</b>${t.time?`<div class="note">by ${tm(t.time)}</div>`:''}${t.done&&t.doneOn?`<div class="note">Done ${fmt(t.doneOn)}${t.doneAt?', '+tm(t.doneAt):''}</div>`:''}</td><td>${pill(s)}${ot.length&&s!=='tixpost'?`<br><span class="pill ${ot.some(tixLate)?'p-miss':'p-tix'}">${ot.length} open ticket${ot.length>1?'s':''}</span>`:''}</td><td><div class="acts">${btn.join('')}</div></td></tr>`;
 }
 function table(list,col){
   list.sort((a,b)=>(a.done-b.done)||a.due.localeCompare(b.due));
@@ -642,15 +669,16 @@ function home(){
   h+=sec('alarm','Alerts','Deadlines that need a look, across tasks allocated to you and by you. Click a task to open it.');
   h+=`<div class="cols">${alertList('r','flag','Deadline missed, still open',missAll,expand1,'1',ago)}${alertList('a','clock','Due in the next 48 hours',soonAll,expand2,'2',t=>t.due===t0?'due today'+(t.time?' by '+tm(t.time):''):'due '+dueTxtL(t))}</div>`;
   h+=sec('bolt','Today','Hours you planned for today.')+todayFocus();
+  h+=tixSection();
   const a=open(to), b=open(by);
   h+=sec('inbox','Allocated to me',`${a.length} open`,'<a href="#mine">See all, including completed</a>')+card(a.length?table(a,'by'):'<div class="empty">Nothing open is allocated to you.</div>');
   h+=sec('send','Allocated by me',`${b.length} open`,'<a href="#byme">See all, by person</a>')+card(b.length?table(b,'owner2'):'<div class="empty">You have no open tasks allocated to others.</div>');
   return h;
 }
 function board(){
-  const inScope=t=>scopeF==='to'?mineT(t):scopeF==='by'?(t.by===me&&t.owner!==me):(boss()||mineT(t)||t.by===me);
+  const inScope=t=>scopeF==='to'?mineT(t):scopeF==='by'?(t.by===me&&t.owner!==me):(mineT(t)||t.by===me);
   const rs=rows().filter(inScope); const sub=rs.filter(t=>dept==='All'||t.dept===dept);
-  const SC={all:boss()?['Whole company','Every task, <em>every team</em>']:['All my tasks','My tasks, <em>every team</em>'],to:['Allocated to me','Allocated <em>to me</em>'],by:['Allocated by me','Allocated <em>by me</em>']};
+  const SC={all:['All my tasks','My tasks, <em>every team</em>'],to:['Allocated to me','Allocated <em>to me</em>'],by:['Allocated by me','Allocated <em>by me</em>']};
   hero(`Company overview · ${SC[scopeF][0]} · ${dept==='All'?'all departments':dept}`,SC[scopeF][1],`${sub.filter(t=>!t.done).length} open tasks across ${dept==='All'?ALLD.length+' departments':dept}. Switch between tasks allocated to you and by you, then filter by department, owner, who allocated it, or stage.`,allocBtn);
   kpis(sub);
   const s=q.trim().toLowerCase();
@@ -685,7 +713,7 @@ function grouped(v,rs,personOf,personWord,col,empty){
     for(const p of PEOPLE){const r=list.filter(t=>personOf(t)===p.k);if(!r.length)continue;
       h+=`<div class="sh">${av(p.k)}<div class="grow"><h2>${p.k===me?'You (self-assigned)':esc(p.n)}</h2><p>${p.k===me?'':esc(p.r)+' · '}${stat(r)}</p></div></div>`+card(table(r,col))}
   }else{
-    for(const [k,label,icon] of [['miss','Deadline missed','flag'],['al','Task allocated','inbox'],['done','Completed','calok']]){
+    for(const [k,label,icon] of [['tixpost','Ticket raised after completion','flag'],['miss','Deadline missed','flag'],['al','Task allocated','inbox'],['done','Completed','calok']]){
       const r=list.filter(t=>k==='done'?t.done:stage(t)===k); if(r.length)h+=sec(icon,label,`${r.length} task${r.length>1?'s':''}`)+card(table(r,col));
     }
   }
@@ -762,7 +790,7 @@ function bycal(){
   return mstrip(yearCounts(t=>t.by===me&&t.owner!==me))+calCard('',grid(dayHtml),agenda(dayHtml));
 }
 function stats(list){
-  const c=k=>list.filter(x=>stage(x)===k).length, ok=c('ok'), late=c('late'), miss=c('miss'), open=c('al');
+  const c=k=>list.filter(x=>stage(x)===k).length, ok=c('ok'), late=c('late'), miss=c('miss'), open=c('al')+c('tixpost');
   return {n:list.length,ok,late,miss,open,eff:(ok+late+miss)?Math.round(ok/(ok+late+miss)*100):null};
 }
 function scorecard(){
@@ -852,6 +880,7 @@ function render(){
   $('#crumb').textContent=LABEL[v];
   $('#view').innerHTML={home,board,mine,co,byme,mycal,bycal,scorecard,team}[v]();
   if(f){const i=$('#qs');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
+  if($('#tdlg').open&&!$('#tdlg').contains(document.activeElement)||($('#tdlg').open&&document.activeElement===$('#tdlg')))drawTix();
 }
 const authKey=()=>mode+'|'+authStep+'|'+(myRow?myRow.must_change+'|'+!!myRow.phone:'')+'|'+recovering;
 function authErr(m){const el=$('#authMsg');if(el){el.textContent=m;el.classList.toggle('on',!!m)}}
@@ -1241,8 +1270,70 @@ $('#pfrm').addEventListener('submit',async e=>{
 });
 
 /* ---------- events ---------- */
+/* ---------- comment tickets ---------- */
+let tixId=null;
+function tixSection(){
+  const items=[];
+  for(const t of all()){for(const x of openTix(t)){if(canSolve(t)||x.by===me)items.push([t,x])}}
+  if(!items.length)return '';
+  items.sort((a,b)=>(a[1].due||'9999').localeCompare(b[1].due||'9999'));
+  const toFix=items.filter(([t])=>canSolve(t)).length;
+  return sec('flag','Open tickets',`${toFix} for you to solve · ${items.length-toFix} you raised, waiting on others`)+card(`<table class="stack"><thead><tr><th>Ticket</th><th>Task owner</th><th>Fix by</th><th></th></tr></thead><tbody>${items.map(([t,x])=>`<tr><td class="t"><b>${esc(x.text.length>110?x.text.slice(0,110)+'…':x.text)}</b><small>On “${esc(t.title)}” · raised by ${x.by===me?'you':esc(nm(x.by))}</small></td><td><div class="own">${av(t.owner,1)}<span>${t.owner===me?'You':esc(nm(t.owner))}<small>${esc(t.dept)}</small></span></div></td><td class="nw">${x.due?`<b class="${tixLate(x)?'tklate':''}">${tixDue(x)}</b>`:'<span class="note">Not set yet</span>'}</td><td><div class="acts"><button class="sm${canSolve(t)?' pri':''}" data-a="tickets" data-id="${esc(t.id)}">${canSolve(t)?'Solve':'View'}</button></div></td></tr>`).join('')}</tbody></table>`);
+}
+function openTix_dlg(id){
+  tixId=id; $('#tText').value=''; $('#tMsg').textContent='';
+  drawTix(); $('#tdlg').showModal();
+}
+function drawTix(){
+  const t=tasks.get(tixId); if(!t){$('#tdlg').close();return}
+  const list=tix(t), oc=openTix(t).length;
+  $('#tHead').innerHTML=`<h2>Tickets</h2><div class="note"><b style="color:var(--ink)">${esc(t.title)}</b> · owner ${t.owner===me?'you':esc(nm(t.owner))}${t.co?`, co-owner ${t.co===me?'you':esc(nm(t.co))}`:''} · allocated by ${t.by===me?'you':esc(nm(t.by))}</div><div class="note" style="margin-top:6px">${oc?`${oc} open. The owner sets a deadline for each ticket and marks it solved.${t.tixpost?' This task was completed, and goes back to completed when every ticket is solved.':''}`:list.length?'No open tickets.':'No tickets yet.'}</div>`;
+  $('#tList').innerHTML=list.map((x,i)=>{
+    const solver=canSolve(t), raiser=x.by===me||admin||t.by===me;
+    let h=`<div class="tk ${x.status}" data-tk="${esc(x.id)}"><div class="tkh"><b>#${i+1}</b><span class="pill ${x.status==='open'?(tixLate(x)?'p-miss':'p-tix'):'p-sol'}">${x.status==='open'?(tixLate(x)?'Open, past deadline':'Open'):'Solved'}</span><span class="note">Raised by ${x.by===me?'you':esc(nm(x.by))}, ${fmt(x.at.slice(0,10))} ${tm(new Date(x.at).toTimeString().slice(0,5))}</span></div><p>${esc(x.text)}</p>`;
+    if(x.status==='open'){
+      if(solver)h+=`<div class="tkr"><span class="note">Fix by</span><input type="date" data-f="d" value="${esc(x.due||'')}" min="${today()}" aria-label="Fix by date"><input type="time" data-f="tm" value="${esc(x.time||'18:00')}" aria-label="Fix by time"><button type="button" class="sm" data-ta="due">${x.due?'Change deadline':'Set deadline'}</button></div>
+        <div class="tkr"><input class="grow" data-f="note" placeholder="What you changed (optional)" aria-label="What you changed"><button type="button" class="sm pri" data-ta="solve">Mark solved</button></div>`;
+      else h+=`<div class="note">${x.due?`Fix by <b class="${tixLate(x)?'tklate':''}" style="color:${tixLate(x)?'':'var(--ink)'}">${tixDue(x)}</b>`:`Waiting for ${esc(nm(t.owner))} to set a deadline`}</div>`;
+      if(x.by===me&&!solver)h+=`<div class="tkr"><button type="button" class="sm" data-ta="withdraw">Withdraw ticket</button></div>`;
+    }else{
+      h+=`<div class="note">Solved by ${x.solvedBy===me?'you':esc(nm(x.solvedBy||t.owner))}${x.solvedAt?' on '+fmt(x.solvedAt.slice(0,10)):''}${x.due?` · deadline was ${tixDue(x)}`:''}${x.note?`<br>“${esc(x.note)}”`:''}</div>`;
+      if(raiser&&!solver)h+=`<div class="tkr"><button type="button" class="sm" data-ta="reopen">Not fixed, reopen</button></div>`;
+    }
+    return h+'</div>';
+  }).join('');
+  const can=canRaise(t); $('#tNew').style.display=can?'':'none'; $('#tRaise').style.display=can?'':'none';
+}
+async function saveTix(t,list,extra){
+  const f={tickets:list,...(extra||{})};
+  if(!isRec(t)){
+    const open=list.some(x=>x.status==='open');
+    if(open&&t.done)Object.assign(f,{done:false,tixpost:true});
+    if(!open&&t.tixpost)Object.assign(f,{done:true,tixpost:false});
+  }
+  await patch(t.id,f); drawTix();
+}
+$('#tClose').addEventListener('click',()=>$('#tdlg').close());
+$('#tfrm').addEventListener('submit',e=>{
+  e.preventDefault(); const t=tasks.get(tixId); if(!t)return;
+  const text=$('#tText').value.trim(); if(!text){$('#tMsg').textContent='Write what the ticket is about first.';return}
+  $('#tText').value=''; $('#tMsg').textContent='';
+  saveTix(t,[...tix(t),{id:newId('k'),text,by:me,at:new Date().toISOString(),status:'open',due:null,time:null}]);
+  toast(t.done&&!isRec(t)?'Ticket raised. The task is out of completed until it is solved.':'Ticket raised');
+});
+$('#tList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-ta]'); if(!b)return;
+  const t=tasks.get(tixId), box=b.closest('.tk'), kid=box.dataset.tk, val=f=>{const el=box.querySelector(`[data-f=${f}]`);return el?el.value.trim():''};
+  const upd=fn=>tix(t).map(x=>x.id===kid?fn({...x}):x);
+  const a=b.dataset.ta;
+  if(a==='due'){const d=val('d');if(!d){toast('Pick a date for the fix.');return}saveTix(t,upd(x=>Object.assign(x,{due:d,time:val('tm')||null})));toast('Ticket deadline set')}
+  else if(a==='solve'){const last=openTix(t).length===1;saveTix(t,upd(x=>Object.assign(x,{status:'solved',solvedBy:me,solvedAt:new Date().toISOString(),note:val('note')})));toast(last&&t.tixpost?'Ticket solved. The task is back in completed.':'Ticket solved')}
+  else if(a==='reopen'){saveTix(t,upd(x=>Object.assign(x,{status:'open',solvedBy:null,solvedAt:null})));toast('Ticket reopened')}
+  else if(a==='withdraw'){saveTix(t,tix(t).filter(x=>x.id!==kid));toast('Ticket withdrawn')}
+});
 function complete(id,occ,done){
   const t=tasks.get(id); if(!t)return;
+  if(done&&!isRec(t)&&openTix(t).length){toast('Solve the open tickets first. The task completes when the last one is solved.');openTix_dlg(id);return}
   if(occ&&isRec(t)){const dd={...(t.doneDates||{})},tt={...(t.doneTimes||{})};if(done){dd[occ]=today();tt[occ]=nowHM()}else{delete dd[occ];delete tt[occ]}patch(id,{doneDates:dd,doneTimes:tt});if(done)toast(pastDue({...t,due:occ})?'Marked complete, after the deadline':'Marked complete');return}
   patch(id,done?{done:true,doneOn:today(),doneAt:nowHM()}:{done:false,doneOn:null,doneAt:null});
   if(done)toast(pastDue(t)?'Marked complete, after the deadline':'Marked complete');
@@ -1277,6 +1368,7 @@ async function onClick(e){
   else if(a==='edit')openDlg(t);
   else if(a==='plan')openPlan(t);
   else if(a==='open'){if(canEdit(t))openDlg(t);else if(t.owner===me)openPlan(t);else toast(`${t.title}: owned by ${nm(t.owner)}${t.co?', co-owner '+nm(t.co):''}, allocated by ${nm(t.by)}`)}
+  else if(a==='tickets')openTix_dlg(t.id);
   else if(a==='done')complete(t.id,b.dataset.occ,true);
   else if(a==='reopen')complete(t.id,b.dataset.occ,false);
   else if(a==='slack'){b.disabled=true;notify(t)}
