@@ -60,7 +60,7 @@ language sql stable security definer set search_path = public as $$
   where grp is not null and public.me_key() in (by_key, owner_key, co_key)
 $$;
 
-create function public.touch() returns trigger language plpgsql as $$
+create function public.touch() returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at = now(); return new; end $$;
 create trigger tasks_touch before update on public.tasks for each row execute function public.touch();
 
@@ -99,7 +99,13 @@ create policy "allocator deletes" on public.tasks for delete to authenticated us
   public.is_admin() or by_key = public.me_key()
 );
 
-revoke execute on function public.my_groups() from anon;
-revoke execute on function public.password_changed() from anon;
+revoke execute on function public.me_key() from anon, public;
+revoke execute on function public.is_admin() from anon, public;
+revoke execute on function public.my_groups() from anon, public;
+revoke execute on function public.password_changed() from anon, public;
+grant execute on function public.me_key() to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.my_groups() to authenticated;
+grant execute on function public.password_changed() to authenticated;
 
 alter publication supabase_realtime add table public.tasks, public.people, public.departments, public.settings;

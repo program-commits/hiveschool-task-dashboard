@@ -121,7 +121,8 @@ Deno.serve(async (req) => {
     if (d.notes) lines.push(String(d.notes));
     if (body.groupSize > 1) lines.push("", `This is a team task: ${body.groupSize} people each have their own copy.`);
     lines.push("", `Department: ${d.dept}`, String(body.when ?? `Deadline: ${d.due}`));
-    if (APP_URL) lines.push("", `Open the dashboard: ${APP_URL}`);
+    const link = APP_URL || (typeof body.url === "string" && body.url.startsWith("https://") ? body.url.slice(0, 200) : "");
+    if (link) lines.push("", `Open the dashboard: ${link}`);
     const r = await fetch("https://slack.com/api/chat.postMessage", {
       method: "POST",
       headers: { "Authorization": `Bearer ${tokenSlack}`, "Content-Type": "application/json; charset=utf-8" },
