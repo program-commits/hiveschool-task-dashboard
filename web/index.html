@@ -128,6 +128,8 @@ button.sm{min-height:34px;padding:4px 12px;font-size:13px;border-radius:99px}
 .seg button{border:0;min-height:34px;padding:4px 14px;border-radius:99px;font-size:14px;font-weight:600;background:none;color:var(--mut)}
 .seg button.on{background:var(--navy);color:#fff}
 .c-tixpost{background:#efe7ff;color:#6a3fd0}
+.gcban{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:22px;padding:18px 20px}.gcban>div:first-child{width:44px;height:44px;border-radius:12px;background:var(--soft);display:grid;place-items:center}.gcban .grow{flex:1;min-width:220px}.gcban p{margin:4px 0 0}
+.gcline{font-size:12px;color:#b8bde8;margin:0 0 8px}.gcline b{color:#fff}
 td .pill+.pill{margin-top:6px}td .pill{display:inline-block}
 .tlist{display:grid;gap:12px;max-height:52vh;overflow:auto}
 .tk{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px;background:var(--card)}
@@ -328,7 +330,6 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
   <div class="note">Drag on the calendar to block a slot, or click for one hour. Add as many slots, on as many days, as the task needs. You can also type them below.</div>
   <div id="pRows" style="display:grid;gap:8px"></div>
   <div class="dfoot"><button type="button" id="pAdd" class="sm">Add a slot</button><span class="hrs" id="pTot"></span></div>
-  <label class="chk" id="gcAddL" hidden><input type="checkbox" id="gcAdd"> Also put these slots on my Google Calendar, so people can see I am busy</label>
   <div class="dfoot"><span></span><span style="display:flex;gap:8px"><button type="button" id="pCancel">Cancel</button><button class="pri" id="pSave">Save plan</button></span></div>
 </form></dialog>
 <dialog id="mdlg"><form id="mfrm" method="dialog">
@@ -480,18 +481,19 @@ async function put(t){
   tasks.set(t.id,t); render();
   const {error}=isNew?await sb.from('tasks').insert({id:t.id,data:t}):await sb.from('tasks').update({data:t}).eq('id',t.id);
   if(error){toast('Could not save: '+error.message);return false}
+  gsync(t.id);
   return true;
 }
 async function patch(id,f){
   const cur=tasks.get(id); if(!cur)return;
   const n={...cur,...f}; tasks.set(id,n); render();
   const {error}=await sb.from('tasks').update({data:n}).eq('id',id);
-  if(error)toast('Could not save that change.');
+  if(error)toast('Could not save that change.');else gsync(id);
 }
 async function del(id){
   tasks.delete(id); render();
   const {error}=await sb.from('tasks').delete().eq('id',id);
-  if(error)toast('Could not delete.');
+  if(error)toast('Could not delete.');else gsync(id);
 }
 async function fn(body){
   const {data,error}=await sb.functions.invoke('team',{body});
@@ -519,7 +521,7 @@ async function loadAll(){
     if(!myRow){mode='nolink';render();return}
     await Promise.all([loadTasks(),loadSettings()]);
     me=admin&&ls.get('ctd.viewas')&&P[ls.get('ctd.me')]&&!P[ls.get('ctd.me')].gone?ls.get('ctd.me'):myRow.key;
-    mode='shared'; render(); startLive();
+    mode='shared'; render(); startLive(); gcStatus();
   }catch(e){mode='error';errMsg=e.message||String(e);render()}
 }
 let chan=null, rT=null, tT=null;
@@ -665,7 +667,7 @@ function home(){
   const missAll=[...miss(to),...miss(by)].sort((a,b)=>a.due.localeCompare(b.due));
   const soonAll=[...soon(to,2),...soon(by,2)].sort((a,b)=>a.due.localeCompare(b.due));
   const ago=t=>{const n=Math.round((parse(t0)-parse(t.due))/864e5);return n?`was due ${dueTxt(t)}, ${n} day${n>1?'s':''} ago`:`was due today at ${tm(t.time)}`};
-  let h=nudge(to,by,miss(to));
+  let h=gcBanner()+nudge(to,by,miss(to));
   h+=sec('alarm','Alerts','Deadlines that need a look, across tasks allocated to you and by you. Click a task to open it.');
   h+=`<div class="cols">${alertList('r','flag','Deadline missed, still open',missAll,expand1,'1',ago)}${alertList('a','clock','Due in the next 48 hours',soonAll,expand2,'2',t=>t.due===t0?'due today'+(t.time?' by '+tm(t.time):''):'due '+dueTxtL(t))}</div>`;
   h+=sec('bolt','Today','Hours you planned for today.')+todayFocus();
@@ -816,12 +818,12 @@ function team(){
   const A=k=>ACC[k]||{};
   const active=ACT.filter(p=>A(p.k).user_id&&!A(p.k).must_change).length;
   hero('Team and logins',`Who’s <em>on the team</em>`,'Add people, change their departments or Slack ID, reset a forgotten password, and remove people who have left. New people get a one-time password, shown to you once, and must set their own password and mobile number the first time they sign in.',`<button class="ybtn" data-a="addperson">${ic('plus',16)} Add person</button>`);
-  band([[ACT.length,'People'],[active,'Set up their login','good'],[ACT.length-active,'Not yet'],[ACT.filter(p=>A(p.k).phone).length,'Mobile added'],[ACT.filter(p=>!p.s).length,'No Slack ID','y']]);
-  let h=sec('users','Team',`${ACT.length} people`)+card(`<table class="stack"><thead><tr><th>Person</th><th>Departments</th><th>Login</th><th>Slack</th><th></th></tr></thead><tbody>${ACT.map(p=>{const a=A(p.k);return `<tr><td data-l="Person"><div class="own">${av(p.k,1)}<span><b>${esc(p.n)}${a.is_admin?' <span class="tag">Admin</span>':''}</b><small>${esc(p.r)}</small></span></div></td><td data-l="Departments">${realD(p.k).join(', ')||'<span class="note">All team only</span>'}</td><td data-l="Login"><div>${esc(a.email||'No login')}</div><small class="note">${!a.user_id?'':a.must_change?'Has not set a password yet':'Password set'}${a.phone?' · mobile added':' · no mobile'}</small></td><td data-l="Slack">${p.s?'<span class="pill p-ok">Linked</span>':'<span class="pill p-late">No ID</span>'}</td><td><div class="acts"><button class="sm" data-a="editperson" data-k="${esc(p.k)}">Edit</button>${a.user_id&&p.k!==myRow.key?`<button class="sm" data-a="resetpw" data-k="${esc(p.k)}">Reset password</button>`:''}${p.k===myRow.key?'':`<button class="sm" data-a="rmperson" data-k="${esc(p.k)}">Remove</button>`}</div></td></tr>`}).join('')}</tbody></table>`);
+  band([[ACT.length,'People'],[active,'Set up their login','good'],[ACT.length-active,'Not yet'],[ACT.filter(p=>A(p.k).phone).length,'Mobile added'],[GCALL?(GCALL.people||[]).length:'…','Calendar linked'],[ACT.filter(p=>!p.s).length,'No Slack ID','y']]);
+  let h=sec('users','Team',`${ACT.length} people`)+card(`<table class="stack"><thead><tr><th>Person</th><th>Departments</th><th>Login</th><th>Slack</th><th></th></tr></thead><tbody>${ACT.map(p=>{const a=A(p.k);return `<tr><td data-l="Person"><div class="own">${av(p.k,1)}<span><b>${esc(p.n)}${a.is_admin?' <span class="tag">Admin</span>':''}</b><small>${esc(p.r)}</small></span></div></td><td data-l="Departments">${realD(p.k).join(', ')||'<span class="note">All team only</span>'}</td><td data-l="Login"><div>${esc(a.email||'No login')}</div><small class="note">${!a.user_id?'':a.must_change?'Has not set a password yet':'Password set'}${a.phone?' · mobile added':' · no mobile'}${GCALL&&(GCALL.people||[]).some(x=>x.user_key===p.k)?' · calendar linked':a.user_id?' · calendar not linked':''}</small></td><td data-l="Slack">${p.s?'<span class="pill p-ok">Linked</span>':'<span class="pill p-late">No ID</span>'}</td><td><div class="acts"><button class="sm" data-a="editperson" data-k="${esc(p.k)}">Edit</button>${a.user_id&&p.k!==myRow.key?`<button class="sm" data-a="resetpw" data-k="${esc(p.k)}">Reset password</button>`:''}${p.k===myRow.key?'':`<button class="sm" data-a="rmperson" data-k="${esc(p.k)}">Remove</button>`}</div></td></tr>`}).join('')}</tbody></table>`);
   if(gone.length)h+=sec('users','Removed',`${gone.length} ${gone.length>1?'people':'person'}. They can no longer sign in. Their past tasks stay in the records and scorecard history.`)+card(`<table class="stack"><thead><tr><th>Person</th><th>Was in</th><th>Open tasks</th><th></th></tr></thead><tbody>${gone.map(p=>`<tr class="gone"><td><div class="own">${av(p.k,1)}<span><b>${esc(p.n)}</b><small>${esc(p.r)}</small></span></div></td><td>${esc((p.was||[]).join(', '))}</td><td>${openN(p.k)}</td><td><div class="acts"><button class="sm" data-a="restoreperson" data-k="${esc(p.k)}">Restore</button></div></td></tr>`).join('')}</tbody></table>`);
   const gid=(SETTINGS.google_client_id||'');
   h+=sec('cal','Connections','Settings that every login uses.')+card(`<div style="padding:18px;display:grid;gap:14px">
-    <div><b>Google Calendar</b><div class="note">Paste the OAuth client ID from Google Cloud (APIs and Services, Credentials, OAuth client ID, type Web application, with this site’s address as an authorised JavaScript origin). It is not a secret. Once it is here, everyone can connect their own calendar from “Plan time”.</div>
+    <div><b>Google Calendar</b><div class="note">Paste the OAuth client ID from Google Cloud (APIs and Services, Credentials, OAuth client ID, type Web application, with this site’s address as an authorised JavaScript origin). It is not a secret. Once it is here, everyone can link their own calendar from their dashboard.</div><div class="note" style="margin-top:6px"><b style="color:${GC.ready?'var(--grn)':'var(--red)'}">${GC.ready?'Server side is ready.':'Server side not ready: add the Google client secret in Supabase as the Edge Function secret GOOGLE_CLIENT_SECRET.'}</b></div>
     <div class="frow" style="margin-top:8px"><input id="gcid" style="flex:1 1 320px" placeholder="1234567890-abc.apps.googleusercontent.com" value="${esc(gid)}"><button class="sm pri" data-a="savegcid">Save</button></div></div>
     <div><b>Slack</b><div class="note">Slack messages are sent by a Slack app. Its bot token is kept in Supabase as the Edge Function secret SLACK_BOT_TOKEN, never in this page.</div></div></div>`);
   return h;
@@ -853,7 +855,7 @@ function navHtml(){
 function whoBar(){
   $('#who').innerHTML=admin?`<label for="me">Viewing as</label><select id="me">${ACT.map(p=>`<option value="${p.k}" ${p.k===me?'selected':''}>${esc(p.n)}</option>`).join('')}</select>`:'';
   const k=myRow&&myRow.key;
-  $('#sfoot').innerHTML=k?`<div class="sme">${av(k)}<div><b>${esc(nm(k))}</b><span>${admin?'Admin':esc(P[k].r)}</span></div></div><div class="sbtns"><button data-a="chpw">Change password</button><button data-a="signout">Sign out</button></div>`:'';
+  $('#sfoot').innerHTML=k?`<div class="sme">${av(k)}<div><b>${esc(nm(k))}</b><span>${admin?'Admin':esc(P[k].r)}</span></div></div>${GC.loaded&&GC.ready?`<p class="gcline">${GC.connected?`Google Calendar linked${GC.email?': <b>'+esc(GC.email)+'</b>':''}`:'Google Calendar not linked'}</p>`:''}<div class="sbtns">${GC.loaded&&GC.ready?(GC.connected?'<button data-a="gsyncnow">Sync calendar</button><button data-a="gunlink">Unlink</button>':'<button data-a="gconnect">Link Google Calendar</button>'):''}<button data-a="chpw">Change password</button><button data-a="signout">Sign out</button></div>`:'';
 }
 function render(){
   const inApp=mode==='shared'&&myRow&&!myRow.must_change&&myRow.phone&&!recovering;
@@ -1090,55 +1092,71 @@ const slotsOf=t=>Array.isArray(t.slots)&&t.slots.length?t.slots:Object.entries(t
 let pSlots=[], pOrig=[], wkStart=today(), wkN=7, gcMsg='', gcNeed='';
 const gcCache=new Map();
 function wkAlign(d){if(wkN!==7)return d;const x=parse(d);return addD(d,-((x.getDay()+6)%7))}
-/* Google Calendar, signed in with the person's own Google account (Google Identity Services) */
+/* Google Calendar. Each person links their own calendar once; the gcal server function keeps it in step. */
 const GSCOPE='https://www.googleapis.com/auth/calendar.events';
-let gTok=null, gExp=0;
-try{const s=JSON.parse(sessionStorage.getItem('ctd.gtok')||'null');if(s&&s.exp>Date.now()){gTok=s.tok;gExp=s.exp}}catch(e){}
-const gcId=()=>String(SETTINGS.google_client_id||'').trim();
-const gcOn=()=>!!(gTok&&Date.now()<gExp-60000);
+let gTok=null, GC={loaded:false,ready:false,connected:false,email:null,error:null,clientId:''}, GCALL=null, gcSynced=false;
+async function fnG(body){
+  const {data,error}=await sb.functions.invoke('gcal',{body});
+  if(error){let m=error.message,c='';try{const j=await error.context.json();m=j.error||m;c=j.code||''}catch(x){}throw Object.assign(new Error(m),{code:c})}
+  return data||{};
+}
+const gcId=()=>GC.clientId||String(SETTINGS.google_client_id||'').trim();
+const gcOn=()=>!!GC.connected;
+const gcMine=()=>myRow&&me===myRow.key;
+async function gcStatus(){
+  try{const r=await fnG({action:'status'});GC={loaded:true,...r}}catch(e){GC={loaded:true,ready:false,connected:false,error:e.message,clientId:''}}
+  if(admin){try{GCALL=await fnG({action:'statusAll'})}catch(e){GCALL=null}}
+  render();
+  if(GC.connected&&!gcSynced){gcSynced=true;fnG({action:'syncMine'}).catch(()=>{})}
+}
 function loadGis(){return new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>res();s.onerror=()=>rej(new Error('Could not load Google sign-in.'));document.head.appendChild(s)})}
 async function gcConnect(){
   if(!gcId())throw new Error('Google Calendar is not set up yet.');
+  if(!GC.ready)throw new Error('Google Calendar is almost set up. The admin still needs to add the Google client secret in Supabase.');
   await loadGis();
-  return new Promise((res,rej)=>{
-    const c=google.accounts.oauth2.initTokenClient({client_id:gcId(),scope:GSCOPE,hint:myRow&&myRow.email||undefined,
-      callback:r=>{if(r.error)return rej(new Error('Google Calendar access was not given.'));gTok=r.access_token;gExp=Date.now()+(+r.expires_in||3600)*1000;try{sessionStorage.setItem('ctd.gtok',JSON.stringify({tok:gTok,exp:gExp}))}catch(e){}res()},
-      error_callback:e=>rej(new Error(e&&e.type==='popup_closed'?'The Google window was closed.':'Your browser blocked the Google window. Allow pop-ups for this site.'))});
-    c.requestAccessToken({prompt:''});
+  const code=await new Promise((res,rej)=>{
+    const c=google.accounts.oauth2.initCodeClient({client_id:gcId(),scope:GSCOPE,ux_mode:'popup',hint:myRow&&myRow.email||undefined,
+      callback:r=>r&&r.code?res(r.code):rej(new Error('Google Calendar access was not given.')),
+      error_callback:e=>rej(new Error(e&&e.type==='popup_closed'?'The Google window was closed before you finished.':'Your browser blocked the Google window. Allow pop-ups for this site and try again.'))});
+    c.requestCode();
   });
+  const r=await fnG({action:'connect',code});
+  GC.connected=true; GC.email=r.email||null; gcSynced=true; render();
+  toast('Google Calendar linked. Adding your tasks to it now…');
+  const sres=await fnG({action:'syncMine'}).catch(e=>({error:e.message}));
+  await gcStatus();
+  toast(sres.error?'Linked, but some tasks could not be added yet: '+sres.error:`Your Google Calendar is up to date${sres.changed?` (${sres.changed} event${sres.changed>1?'s':''} added or changed)`:''}`);
 }
-async function gapi(path,opt){
-  if(!gcOn())throw Object.assign(new Error('Connect Google Calendar first.'),{code:'connect'});
-  const r=await fetch('https://www.googleapis.com/calendar/v3/'+path,{...(opt||{}),headers:{Authorization:'Bearer '+gTok,'Content-Type':'application/json'}});
-  if(r.status===401){gTok=null;try{sessionStorage.removeItem('ctd.gtok')}catch(e){}throw Object.assign(new Error('Google Calendar needs connecting again.'),{code:'connect'})}
-  if(r.status===204)return {};
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error((j.error&&j.error.message)||('Google Calendar error '+r.status));
-  return j;
+function gcConnectUI(){gcConnect().catch(e=>{toast(e.message);gcStatus()})}
+const gq=new Set(); let gqT=null;
+function gsync(id){
+  if(!GC.ready||!id)return; gq.add(id); clearTimeout(gqT);
+  gqT=setTimeout(async()=>{const ids=[...gq];gq.clear();for(const i of ids){try{await fnG({action:'sync',id:i})}catch(e){}}},1200);
 }
-const gcWhy=e=>e&&e.message||'Google Calendar did not answer.';
+function gcBanner(){
+  if(!GC.loaded||!gcMine()||GC.connected)return '';
+  if(!GC.ready)return admin?`<div class="card gcban"><div>${ic('cal',22)}</div><div class="grow"><b>Google Calendar: one step left</b><p class="note">Add the Google client secret in Supabase (Edge Functions, Secrets, name GOOGLE_CLIENT_SECRET). Then everyone can link their calendar here.</p></div></div>`:'';
+  return `<div class="card gcban"><div>${ic('cal',22)}</div><div class="grow"><b>Link your Google Calendar</b><p class="note">Your task deadlines, the time you plan for tasks, and ticket deadlines will show up on your Google Calendar and stay up to date on their own. You only do this once.</p></div><button class="ybtn" data-a="gconnect">Link Google Calendar</button></div>`;
+}
 async function gcLoad(from,days){
   const key=from+'|'+days;
   if(gcCache.has(key))return gcCache.get(key);
   if(!gcId()){gcNeed='setup';gcMsg='Google Calendar is not set up yet. An admin can add it on the Team page.';return null}
-  if(!gcOn()){gcNeed='connect';gcMsg='';return null}
-  gcNeed='';
-  const out=[]; let tok=null;
+  if(!GC.loaded){gcNeed='';gcMsg='Checking your Google Calendar…';return null}
+  if(!GC.ready){gcNeed='setup';gcMsg='Google Calendar is almost set up. The admin still needs to finish one step.';return null}
+  if(!gcMine()){gcNeed='';gcMsg='Meetings show only for your own calendar.';return null}
+  if(!GC.connected){gcNeed='connect';gcMsg='';return null}
+  gcNeed=''; const out=[];
   try{
-    for(let i=0;i<4;i++){
-      const qs=new URLSearchParams({timeMin:parse(from).toISOString(),timeMax:parse(addD(from,days)).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'250'}); if(tok)qs.set('pageToken',tok);
-      const p=await gapi('calendars/primary/events?'+qs);
-      (p.items||[]).forEach(x=>{
-        if(!x||x.status==='cancelled'||!x.start||!x.start.dateTime||!x.end||!x.end.dateTime)return;
-        if(x.eventType&&!['default','focusTime','outOfOffice','fromGmail'].includes(x.eventType))return;
-        if(x.transparency==='transparent')return;
-        if((x.attendees||[]).some(a=>a.self&&a.responseStatus==='declined'))return;
-        const a=new Date(x.start.dateTime), b=new Date(x.end.dateTime); if(isNaN(a)||isNaN(b))return;
-        out.push({id:String(x.id||''),title:String(x.summary||'Busy'),d:ymd(a),s:a.getHours()*60+a.getMinutes(),e:ymd(b)===ymd(a)?b.getHours()*60+b.getMinutes():24*60});
-      });
-      tok=p.nextPageToken; if(!tok)break;
-    }
-  }catch(e){if(e.code==='connect'){gcNeed='connect';gcMsg=''}else gcMsg=gcWhy(e);return null}
+    const r=await fnG({action:'list',from,days});
+    (r.items||[]).forEach(x=>{
+      if(!x||x.status==='cancelled'||!x.start||!x.start.dateTime||!x.end||!x.end.dateTime)return;
+      if(x.eventType&&!['default','focusTime','outOfOffice','fromGmail'].includes(x.eventType))return;
+      if(x.transparency==='transparent'||x.declined)return;
+      const a=new Date(x.start.dateTime), b=new Date(x.end.dateTime); if(isNaN(a)||isNaN(b))return;
+      out.push({id:String(x.id||''),title:String(x.summary||'Busy'),d:ymd(a),s:a.getHours()*60+a.getMinutes(),e:ymd(b)===ymd(a)?b.getHours()*60+b.getMinutes():24*60});
+    });
+  }catch(e){if(e.code==='connect'||/not connected/i.test(e.message)){GC.connected=false;gcNeed='connect';gcMsg=''}else gcMsg=e.message||'Google Calendar did not answer.';return null}
   gcMsg=''; gcCache.set(key,out); return out;
 }
 function otherSlots(){
@@ -1167,8 +1185,8 @@ function drawWeek(){
   }
   const g=$('#wk'); g.style.setProperty('--n',wkN); g.innerHTML=h;
   const st=$('#gcStat');
-  if(gcShown){st.className='gcst on';st.textContent=`Showing ${gcShown.length} Google Calendar meeting${gcShown.length===1?'':'s'}`}
-  else if(gcNeed==='connect'){st.className='gcst';st.innerHTML='<button type="button" class="sm" data-gc="connect">Connect Google Calendar</button> to see your meetings'}
+  if(gcShown){st.className='gcst on';st.textContent=`Showing ${gcShown.length} Google Calendar meeting${gcShown.length===1?'':'s'} · your slots go to your calendar when you save`}
+  else if(gcNeed==='connect'){st.className='gcst';st.innerHTML='<button type="button" class="sm" data-gc="connect">Link Google Calendar</button> to see your meetings and send these slots there'}
   else if(gcMsg){st.className='gcst warn';st.textContent=gcMsg}
   else{st.className='gcst';st.textContent='Loading your Google Calendar…'}
 }
@@ -1176,7 +1194,6 @@ async function loadWeek(){
   const from=wkStart, n=wkN; gcShown=null; drawWeek();
   const ev=await gcLoad(from,n);
   if(planning&&from===wkStart&&n===wkN){gcShown=ev;drawWeek()}
-  $('#gcAddL').hidden=!gcOn();
 }
 function srow(x,i){return `<div class="srow" data-i="${i}"><input type="date" value="${esc(x.d)}" aria-label="Date" data-f="d"><input type="time" step="900" value="${esc(x.s)}" aria-label="Start" data-f="s"><span class="to note">to</span><input type="time" step="900" value="${esc(x.e)}" aria-label="End" data-f="e"><span class="hrs">${hrs(slotH(x))}</span><button type="button" class="sm" data-rmslot="${i}" aria-label="Remove slot">✕</button></div>`}
 function drawRows(){
@@ -1198,7 +1215,6 @@ function openPlan(t){
   wkN=window.innerWidth<700?3:7;
   const first=view==='mycal'&&selDay>=today()?selDay:today();
   wkStart=wkAlign(first);
-  $('#gcAdd').checked=ls.get('ctd.gcadd')==='1';
   drawRows(); $('#pdlg').showModal();
   loadWeek();
   setTimeout(()=>{const w=$('#wkWrap');w.scrollTop=(Math.max(H0,Math.min(new Date().getHours()-1,H1-6))-H0)*PX},0);
@@ -1242,31 +1258,12 @@ $('#pfrm').addEventListener('submit',async e=>{
   const id=planning, t=tasks.get(id); if(!t)return;
   const bad=pSlots.find(x=>!x.d||!x.s||!x.e||hm2m(x.e)<=hm2m(x.s));
   if(bad){toast('Each slot needs a date, and an end time after its start time.');return}
-  const slots=pSlots.map(x=>({d:x.d,s:x.s,e:x.e,...(x.ev?{ev:x.ev}:{})}));
+  const slots=pSlots.map(x=>({d:x.d,s:x.s,e:x.e}));
   const plan={}; slots.forEach(x=>{plan[x.d]=Math.round(((plan[x.d]||0)+slotH(x))*100)/100});
-  const toGc=!$('#gcAddL').hidden&&$('#gcAdd').checked; ls.set('ctd.gcadd',toGc?'1':'0');
   $('#pdlg').close();
   await patch(id,{slots,plan});
-  toast('Plan saved to your calendar');
-  if(!gcOn())return;
-  // keep Google Calendar in step: remove events for slots that went or changed, add events for new ones
-  const keep=new Set(slots.filter(x=>x.ev&&pOrig.some(o=>o.ev===x.ev&&o.d===x.d&&o.s===x.s&&o.e===x.e)).map(x=>x.ev));
-  const gone=pOrig.filter(o=>o.ev&&!keep.has(o.ev));
-  const add=toGc?slots.filter(x=>!x.ev||!keep.has(x.ev)):[];
-  if(!gone.length&&!add.length)return;
-  let made=0, fail=null;
-  for(const o of gone){try{await gapi('calendars/primary/events/'+encodeURIComponent(o.ev)+'?sendUpdates=none',{method:'DELETE'})}catch(x){if(!/404|410|deleted/i.test(x.message||'')&&!fail)fail=x}}
-  slots.forEach(x=>{if(x.ev&&!keep.has(x.ev))delete x.ev});
-  for(const x of add){
-    try{
-      const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const r=await gapi('calendars/primary/events?sendUpdates=none',{method:'POST',body:JSON.stringify({summary:`Task: ${t.title}`,description:`Planned on the Company task dashboard. Deadline: ${dueTxtL(current(t))}. ${location.origin+location.pathname}`,start:{dateTime:`${x.d}T${x.s}:00`,timeZone:tz},end:{dateTime:`${x.d}T${x.e}:00`,timeZone:tz},transparency:'opaque'})});
-      const evId=r&&r.id; if(evId){x.ev=String(evId);made++}
-    }catch(y){if(!fail)fail=y}
-  }
-  await patch(id,{slots});
   gcCache.clear();
-  toast(fail?`Plan saved. ${gcWhy(fail)}`:made?`Plan saved and ${made} slot${made>1?'s':''} added to your Google Calendar`:'Plan saved and your Google Calendar updated');
+  toast(GC.connected&&t.owner===myRow.key?'Plan saved. It will show on your Google Calendar in a few seconds.':'Plan saved');
 });
 
 /* ---------- events ---------- */
@@ -1352,8 +1349,11 @@ async function onClick(e){
   const a=b.dataset.a, t=tasks.get(b.dataset.id);
   if(a==='new')openDlg();
   else if(a==='nudgeoff'){nudgeOff=true;render()}
+  else if(a==='gconnect'){b.disabled=true;gcConnectUI()}
+  else if(a==='gsyncnow'){b.disabled=true;toast('Updating your Google Calendar…');fnG({action:'syncMine'}).then(r=>{toast(r.error?'Some tasks could not be updated: '+r.error:`Google Calendar is up to date${r.changed?` (${r.changed} change${r.changed>1?'s':''})`:''}`);gcStatus()}).catch(e=>{toast(e.message);gcStatus()})}
+  else if(a==='gunlink'){if(!confirm('Unlink your Google Calendar? The dashboard will remove the events it added to your calendar.'))return;b.disabled=true;fnG({action:'disconnect'}).then(()=>{toast('Google Calendar unlinked');gcSynced=false;gcStatus()}).catch(e=>toast(e.message))}
   else if(a==='hidedone'){ls.set('ctd.hidedone',hideDone()?'0':'1');render()}
-  else if(a==='signout'){stopLive();await sb.auth.signOut();recovering=false;authStep='signin';try{sessionStorage.removeItem('ctd.gtok')}catch(x){}gTok=null}
+  else if(a==='signout'){stopLive();await sb.auth.signOut();recovering=false;authStep='signin';GC={loaded:false,ready:false,connected:false,email:null,error:null,clientId:''};GCALL=null;gcSynced=false}
   else if(a==='chpw')openChPw();
   else if(a==='retry')location.reload();
   else if(a==='tosignin'){authStep='signin';render()}
