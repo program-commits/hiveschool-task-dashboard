@@ -127,6 +127,7 @@ button.sm{min-height:34px;padding:4px 12px;font-size:13px;border-radius:99px}
 .seg{display:inline-flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px;flex-wrap:wrap}
 .seg button{border:0;min-height:34px;padding:4px 14px;border-radius:99px;font-size:14px;font-weight:600;background:none;color:var(--mut)}
 .seg button.on{background:var(--navy);color:#fff}
+.gbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:22px 0 4px}
 
 /* tables */
 table{width:100%;border-collapse:collapse}
@@ -557,7 +558,7 @@ const ic=(n,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="no
 const AVC=['#f9d34a','#9fb3ff','#8ff0bd','#ffb3c4','#ffd39a','#c7b5ff','#7fe0e8'];
 const av=(k,s)=>`<span class="av${s?' s':''}" style="background:${AVC[PEOPLE.findIndex(p=>p.k===k)%AVC.length]}">${esc(nm(k).slice(0,1))}</span>`;
 const sec=(icon,title,sub,right)=>`<div class="sh"><span class="tile">${ic(icon,20)}</span><div class="grow"><h2>${title}</h2>${sub?`<p>${sub}</p>`:''}</div>${right||''}</div>`;
-const NAV=[['My work',[['home','My dashboard','home'],['mine','Allocated to me','inbox'],['byme','Allocated by me','send']]],
+const NAV=[['My work',[['home','My dashboard','home'],['mine','Allocated to me','inbox'],['co','Co-owner tasks','users'],['byme','Allocated by me','send']]],
  ['Calendars',[['mycal','My tasks calendar','cal'],['bycal','Tasks allocated','calok']]],
  ['Company',[['board','Company overview','grid'],['scorecard','Monthly scorecard','chart'],['team','Team and logins','users']]]];
 const LABEL=Object.fromEntries(NAV.flatMap(g=>g[1]).map(x=>[x[0],x[1]]));
@@ -665,30 +666,46 @@ function board(){
   if(!any)h+=card(`<div class="empty">${rs.length?'No tasks match these filters.':'No tasks yet. Use “Allocate task” to assign the first one.'}</div>`);
   return h;
 }
-function mine(){
-  const rs=rows().filter(mineT);
-  hero(`Allocated to me · ${esc(P[me].r)}`,`On <em>${esc(nm(me))}’s</em> plate`,`Everything allocated to you across ${realD(me).join(', ')||'the company'}, grouped by stage.`,`<button class="ybtn" data-a="new">${ic('plus',16)} Add task</button>`);
-  kpis(rs);
-  let h=sec('bolt','Today','Hours you planned for today.')+todayFocus();
-  if(!rs.length)return h+card(`<div class="empty">Nothing allocated to ${esc(nm(me))} yet.</div>`);
-  for(const [k,label,icon] of [['miss','Deadline missed','flag'],['al','Task allocated','inbox'],['done','Completed','calok']]){
-    const r=rs.filter(t=>k==='done'?t.done:stage(t)===k); if(!r.length)continue;
-    h+=sec(icon,label,`${r.length} task${r.length>1?'s':''}`)+card(table(r,'by'));
+/* Lists of my tasks, grouped the way the reader picks: by department, by person or by stage */
+const GRP_DEF={mine:'dept',co:'person',byme:'person'};
+const grpOf=v=>ls.get('ctd.grp.'+v)||GRP_DEF[v];
+const hideDone=()=>ls.get('ctd.hidedone')==='1';
+function grouped(v,rs,personOf,personWord,col,empty){
+  const g=grpOf(v), hd=hideDone(), list=hd?rs.filter(t=>!t.done):rs, nDone=rs.filter(t=>t.done).length;
+  const opts=[['dept','By department'],['person','By '+personWord],['stage','By stage']];
+  let h=`<div class="gbar"><div class="seg" role="group" aria-label="Group tasks">${opts.map(([k,l])=>`<button data-grp="${k}" class="${k===g?'on':''}" aria-pressed="${k===g}">${l}</button>`).join('')}</div>${nDone?`<button class="sm" data-a="hidedone" aria-pressed="${hd}">${hd?`Show completed (${nDone})`:'Hide completed'}</button>`:''}</div>`;
+  if(!rs.length)return h+card(`<div class="empty">${empty}</div>`);
+  if(!list.length)return h+card('<div class="empty">Everything here is completed. Use “Show completed” to see them.</div>');
+  const stat=r=>{const miss=r.filter(t=>stage(t)==='miss').length, open=r.filter(t=>!t.done).length;return `${open} open${r.length>open?` · ${r.length-open} completed`:''}${miss?` · <b style="color:var(--red)">${miss} past deadline</b>`:''}`};
+  if(g==='dept'){
+    for(const d of ALLD){const r=list.filter(t=>t.dept===d);if(r.length)h+=sec('layers',esc(d),stat(r))+card(table(r,col))}
+  }else if(g==='person'){
+    for(const p of PEOPLE){const r=list.filter(t=>personOf(t)===p.k);if(!r.length)continue;
+      h+=`<div class="sh">${av(p.k)}<div class="grow"><h2>${p.k===me?'You (self-assigned)':esc(p.n)}</h2><p>${p.k===me?'':esc(p.r)+' · '}${stat(r)}</p></div></div>`+card(table(r,col))}
+  }else{
+    for(const [k,label,icon] of [['miss','Deadline missed','flag'],['al','Task allocated','inbox'],['done','Completed','calok']]){
+      const r=list.filter(t=>k==='done'?t.done:stage(t)===k); if(r.length)h+=sec(icon,label,`${r.length} task${r.length>1?'s':''}`)+card(table(r,col));
+    }
   }
   return h;
 }
+function mine(){
+  const rs=rows().filter(t=>t.owner===me);
+  hero(`Allocated to me · ${esc(P[me].r)}`,`On <em>${esc(nm(me))}’s</em> plate`,`Tasks where ${esc(nm(me))} is the main owner. Group them by department, by the person who allocated them, or by stage. Tasks where you are the co-owner are under “Co-owner tasks”.`,`<button class="ybtn" data-a="new">${ic('plus',16)} Add task</button>`);
+  kpis(rs);
+  return sec('bolt','Today','Hours you planned for today.')+todayFocus()+grouped('mine',rs,t=>t.by||me,'who allocated','by',`Nothing allocated to ${esc(nm(me))} yet.`);
+}
+function co(){
+  const rs=rows().filter(t=>t.co===me&&t.owner!==me);
+  hero('Co-owner tasks',`Where I’m the <em>co-owner</em>`,`Tasks another person owns, with ${esc(nm(me))} as co-owner. Group them by department, by the main owner, or by stage.`,'');
+  kpis(rs);
+  return grouped('co',rs,t=>t.owner,'main owner','owner',`${esc(nm(me))} is not the co-owner on any task yet.`);
+}
 function byme(){
   const rs=rows().filter(t=>t.by===me&&t.owner!==me);
-  hero('Allocated by me',`What I’ve <em>handed out</em>`,`Tasks ${esc(nm(me))} has given to other people, grouped by owner, with their stage and Slack status.`,allocBtn);
+  hero('Allocated by me',`What I’ve <em>handed out</em>`,`Tasks ${esc(nm(me))} has given to other people. Group them by department, by owner, or by stage.`,allocBtn);
   kpis(rs);
-  if(!rs.length)return sec('send','Nothing allocated yet','')+card(`<div class="empty">${esc(nm(me))} has not allocated any tasks yet.</div>`);
-  let h='';
-  for(const p of PEOPLE){
-    const r=rs.filter(t=>t.owner===p.k); if(!r.length)continue;
-    const miss=r.filter(t=>stage(t)==='miss').length, open=r.filter(t=>!t.done).length;
-    h+=`<div class="sh">${av(p.k)}<div class="grow"><h2>${p.n}</h2><p>${esc(p.r)} · ${open} open${miss?` · <b style="color:var(--red)">${miss} past deadline</b>`:''}</p></div></div>`+card(table(r,'owner2'));
-  }
-  return h;
+  return grouped('byme',rs,t=>t.owner,'owner','owner2',`${esc(nm(me))} has not allocated any tasks yet.`);
 }
 function mstrip(counts){
   const y=calM.slice(0,4);
@@ -795,7 +812,7 @@ function authView(){
 }
 function navHtml(){
   const rs=rows(), t0=today();
-  const cnt={mine:rs.filter(t=>mineT(t)&&!t.done).length,byme:rs.filter(t=>t.by===me&&t.owner!==me&&!t.done).length};
+  const cnt={mine:rs.filter(t=>t.owner===me&&!t.done).length,co:rs.filter(t=>t.co===me&&t.owner!==me&&!t.done).length,byme:rs.filter(t=>t.by===me&&t.owner!==me&&!t.done).length};
   const bad={home:rs.filter(t=>(mineT(t)||t.by===me)&&!t.done&&pastDue(t)).length};
   return NAV.map(([g,items])=>{
     const vis=items.filter(([v])=>!(v==='board'&&!boss())&&!(v==='team'&&!boss()));
@@ -831,7 +848,7 @@ function render(){
   const f=document.activeElement&&document.activeElement.id==='qs';
   const v=(view==='team'||view==='board')&&!boss()?'home':view;
   $('#crumb').textContent=LABEL[v];
-  $('#view').innerHTML={home,board,mine,byme,mycal,bycal,scorecard,team}[v]();
+  $('#view').innerHTML={home,board,mine,co,byme,mycal,bycal,scorecard,team}[v]();
   if(f){const i=$('#qs');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
 }
 const authKey=()=>mode+'|'+authStep+'|'+(myRow?myRow.must_change+'|'+!!myRow.phone:'')+'|'+recovering;
@@ -1232,6 +1249,7 @@ async function onClick(e){
   const b=e.target.closest('button'); if(!b)return;
   if(b.dataset.dept){dept=b.dataset.dept;personF='all';render();return}
   if(b.dataset.stage){stageF=b.dataset.stage;render();return}
+  if(b.dataset.grp){ls.set('ctd.grp.'+view,b.dataset.grp);render();return}
   if(b.dataset.sc){scDept=b.dataset.sc;render();return}
   if(b.dataset.m){calM=b.dataset.m;render();return}
   if(b.dataset.x){if(b.dataset.x==='1')expand1=!expand1;else expand2=!expand2;render();return}
@@ -1240,6 +1258,7 @@ async function onClick(e){
   const a=b.dataset.a, t=tasks.get(b.dataset.id);
   if(a==='new')openDlg();
   else if(a==='nudgeoff'){nudgeOff=true;render()}
+  else if(a==='hidedone'){ls.set('ctd.hidedone',hideDone()?'0':'1');render()}
   else if(a==='signout'){stopLive();await sb.auth.signOut();recovering=false;authStep='signin';try{sessionStorage.removeItem('ctd.gtok')}catch(x){}gTok=null}
   else if(a==='chpw')openChPw();
   else if(a==='retry')location.reload();
@@ -1274,7 +1293,7 @@ $('#shade').addEventListener('click',()=>document.body.classList.remove('nav'));
 $('#nav').addEventListener('click',e=>{if(e.target.closest('a'))document.body.classList.remove('nav')});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&view==='board'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){const i=$('#qs');if(i){e.preventDefault();i.focus()}}});
 let tt;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),3500)}
-const VIEWS=['home','board','mine','byme','mycal','bycal','scorecard','team'];
+const VIEWS=['home','board','mine','co','byme','mycal','bycal','scorecard','team'];
 const route=()=>{const h=location.hash.slice(1);view=VIEWS.includes(h)?h:'home';window.scrollTo(0,0);render()};
 window.addEventListener('hashchange',route);
 route();
