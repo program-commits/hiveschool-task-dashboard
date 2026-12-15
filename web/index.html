@@ -242,9 +242,10 @@ dialog label input,dialog label select,dialog label textarea{color:var(--ink);fo
 .amsg{display:none;background:var(--redbg);color:var(--red);border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600}.amsg.on{display:block}
 .sme{display:flex;gap:10px;align-items:center}.sbtns{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.sbtns button{min-height:34px;padding:4px 10px;font-size:12px;background:#ffffff14;color:#fff;border-color:#ffffff30}
 .creds{display:grid;gap:10px;background:var(--soft);border-radius:14px;padding:14px}.creds div{display:grid}.creds b{font-size:17px;user-select:all}
-dialog .olist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;max-height:230px;overflow:auto;padding:2px}
+dialog .olist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;max-height:320px;overflow:auto;padding:2px}
 dialog .olist label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px;color:var(--ink);cursor:pointer;min-height:44px}
 dialog .olist label:has(input:checked){border-color:var(--blue);background:var(--blubg)}
+dialog .olist .osep{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px;color:var(--mut)}dialog .olist .osep input{width:auto;flex:1 1 200px;min-height:36px;height:auto}dialog .olist .osep b{color:var(--ink)}dialog .olist label.out small{color:var(--blue)}
 dialog .olist input{width:18px;height:18px;min-height:0;flex:none}dialog .olist small{display:block;color:var(--mut);font-weight:400;font-size:11px}
 .ohead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;color:var(--mut)}.ohead b{color:var(--ink)}
 .gone td{opacity:.6}
@@ -296,10 +297,10 @@ dialog label.chk{display:flex;align-items:center;gap:8px;font-weight:500;color:v
   <label>Details<textarea id="fNotes" maxlength="1000" placeholder="Context, links, expected output"></textarea></label>
   <div class="row2">
     <label>Department<select id="fDept"></select></label>
-    <div class="note" style="align-self:end">Pick “All team” to choose from everyone in the company.</div>
+    <div class="note" style="align-self:end">People in this department are shown first. You can also give the task to someone from another department.</div>
   </div>
   <div style="display:grid;gap:8px">
-    <div class="ohead"><span>Task owners</span><b id="fOwnN"></b><span class="grow"></span><button type="button" class="sm" id="fAll">Select all</button><button type="button" class="sm" id="fNone">Clear</button></div>
+    <div class="ohead"><span>Task owners</span><b id="fOwnN"></b><span class="grow"></span><button type="button" class="sm" id="fAll">Select whole department</button><button type="button" class="sm" id="fNone">Clear</button></div>
     <div class="olist" id="fOwners"></div>
     <div class="row2" style="margin-top:4px">
       <label>Co-owner (optional)<select id="fCo"></select></label>
@@ -685,7 +686,7 @@ function board(){
   kpis(sub);
   const s=q.trim().toLowerCase();
   const f=rs.filter(t=>(dept==='All'||t.dept===dept)&&(personF==='all'||t.owner===personF)&&(byF==='all'||t.by===byF)&&(stageF==='all'||stage(t)===stageF)&&(!s||(t.title+' '+(t.notes||'')).toLowerCase().includes(s)));
-  const ppl=dept==='All'?ACT:DM[dept].map(k=>P[k]);
+  const ppl=dept==='All'?ACT:[...new Set([...DM[dept],...rs.filter(t=>t.dept===dept&&P[t.owner]&&!P[t.owner].gone).map(t=>t.owner)])].map(k=>P[k]);
   let h=`<div class="fpanel"><div class="seg" role="group" aria-label="Which tasks" style="margin-bottom:12px">${Object.entries(SC).map(([k,v])=>`<button data-scope="${k}" class="${k===scopeF?'on':''}" aria-pressed="${k===scopeF}">${v[0]}</button>`).join('')}</div><div class="frow"><input id="qs" type="search" placeholder="Search tasks /" value="${esc(q)}" aria-label="Search"><select id="pf" aria-label="Owner"><option value="all">Any owner</option>${ppl.map(p=>`<option value="${p.k}" ${p.k===personF?'selected':''}>Owner: ${p.n}</option>`).join('')}</select><select id="bf" aria-label="Allocated by"><option value="all">Allocated by anyone</option>${ACT.map(p=>`<option value="${p.k}" ${p.k===byF?'selected':''}>By ${p.n}</option>`).join('')}</select></div>
   <div class="chips">${['All',...ALLD].map(d=>`<button data-dept="${d}" class="${d===dept?'on':''}">${d==='All'?'All departments':d}</button>`).join('')}</div>
   <div class="chips">${[['all','All stages'],...Object.entries(STAGE).map(([k,v])=>[k,v[0]])].map(([k,v])=>`<button data-stage="${k}" class="${k===stageF?'on':''}">${v}</button>`).join('')}</div></div>`;
@@ -798,7 +799,7 @@ function stats(list){
 function scorecard(){
   const months=[5,4,3,2,1,0].map(i=>addM(month,-i));
   const ex=expand(months[0]+'-01',mEnd(month)).filter(t=>scDept==='All'||t.dept===scDept);
-  const ppl=!boss()?[P[me]]:scDept==='All'?ACT:DM[scDept].map(k=>P[k]);
+  const ppl=!boss()?[P[me]]:scDept==='All'?ACT:[...new Set([...DM[scDept],...ex.filter(x=>P[x.owner]&&!P[x.owner].gone).map(x=>x.owner)])].map(k=>P[k]);
   const inM=ex.filter(x=>x.due.slice(0,7)===month&&ppl.some(p=>p.k===x.owner)), S=stats(inM);
   hero(`Monthly scorecard · ${!boss()?esc(nm(me)):scDept==='All'?'whole company':scDept}`,`How ${!boss()?'I':'the team'} did, <em>${monthName(month)}</em>`,'Tasks whose deadline falls in the month; each date of a repeating task counts once. On-time rate = done on or before the deadline ÷ tasks already due.',`<input id="mf" type="month" value="${month}" aria-label="Month" style="border-radius:99px;background:#fff;color:#0b0f35;border:0">`);
   band([[S.n,'Allocated'],[S.ok,'Done on time','good'],[S.late,'Done late','y'],[S.miss,'Missed, still open',S.miss?'bad':''],[S.open,'Open, on track'],[S.eff===null?'–':S.eff+'%','On-time rate',S.eff===null?'':S.eff>=80?'good':S.eff<50?'bad':'y']]);
@@ -920,15 +921,27 @@ function normPhone(v){const r=String(v||'').replace(/[\s()-]/g,'');const p=r.sta
 $('#menu').innerHTML=ic('menu',20);
 /* ---------- allocate dialog ---------- */
 $('#fDays').innerHTML=[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" value="${d}"><span>${WD[d]}</span></label>`).join('');
-const picked=()=>[...document.querySelectorAll('#fOwners input:checked')].map(c=>c.value);
+const picked=()=>[...document.querySelectorAll('#fOwners input[type=checkbox]:checked')].map(c=>c.value);
 let grpOwners=[];
-function fillOwners(d,sel){
+let ownMore=false;
+function fillOwners(d,sel,keep){
   sel=sel.filter(k=>P[k]);
-  const ks=[...DM[d],...sel.filter(k=>!DM[d].includes(k))];
-  if(!sel.some(k=>ks.includes(k))&&!editing){const f=ks.find(k=>k!=='utkarsh'&&k!==me)||ks[0];sel=f?[f]:[]}
-  $('#fOwners').innerHTML=ks.map(k=>`<label><input type="checkbox" value="${esc(k)}" ${sel.includes(k)?'checked':''}>${av(k,1)}<span>${esc(P[k].n)}<small>${esc(P[k].r)}</small></span></label>`).join('')||'<div class="note">Nobody is in this department yet.</div>';
+  const pri=(DM[d]||[]).slice();
+  if(!keep&&!sel.length&&!editing){const f=pri.find(k=>k!=='utkarsh'&&k!==me)||pri[0];sel=f?[f]:[]}
+  const out=ACT.map(p=>p.k).filter(k=>!pri.includes(k));
+  sel.filter(k=>!pri.includes(k)&&!out.includes(k)).forEach(k=>out.push(k));
+  if(sel.some(k=>out.includes(k)))ownMore=true;
+  const box=(k,o)=>`<label${o?' class="out" data-out':' data-pri'} data-s="${esc((P[k].n+' '+P[k].r+' '+realD(k).join(' ')).toLowerCase())}"><input type="checkbox" value="${esc(k)}" ${sel.includes(k)?'checked':''}>${av(k,1)}<span>${esc(P[k].n)}${P[k].gone?' (removed)':''}<small>${o?esc(realD(k).join(', ')||P[k].r):esc(P[k].r)}</small></span></label>`;
+  let h=pri.map(k=>box(k,0)).join('')||'<div class="note osep" style="border:0;margin:0;padding:0">Nobody is in this department yet.</div>';
+  if(out.length){
+    h+=`<div class="osep">${ownMore?`<b>Other departments</b><input id="fFind" type="search" placeholder="Search by name or department" aria-label="Search people in other departments"><button type="button" class="sm" id="fMore">Hide</button>`:`<button type="button" class="sm" id="fMore">${ic('plus',14)} Choose someone from another department</button><span>${out.length} more people</span>`}</div>`;
+    h+=out.filter(k=>ownMore||sel.includes(k)).map(k=>box(k,1)).join('');
+  }
+  $('#fOwners').innerHTML=h;
   syncSlack();
 }
+$('#fOwners').addEventListener('click',e=>{if(e.target.closest('#fMore')){ownMore=!ownMore;fillOwners($('#fDept').value,picked(),true);if(ownMore){const f=$('#fFind');if(f)f.focus()}}});
+$('#fOwners').addEventListener('input',e=>{if(e.target.id!=='fFind')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('#fOwners label[data-out]').forEach(l=>{l.hidden=!!q&&!l.dataset.s.includes(q)&&!l.querySelector('input').checked})});
 function syncSlack(){
   const ks=picked(), nw=ks.filter(k=>k!==me&&!grpOwners.includes(k)), sl=nw.filter(k=>P[k].s);
   $('#fOwnN').textContent=ks.length?`${ks.length} selected`:'none selected';
@@ -956,6 +969,7 @@ function openDlg(t){
   let d=t?t.dept:(dept!=='All'?dept:(o?realD(o)[0]:realD(me)[0]));
   if(!DM[d])d=ALLD[0];
   $('#fDept').innerHTML=ALLD.map(x=>`<option ${x===d?'selected':''}>${esc(x)}</option>`).join('');
+  ownMore=false;
   fillOwners(d,t?grpOwners:[o||me]);
   const r=(t&&t.rep)||{t:'none'};
   $('#fRep').value=r.t||'none';
@@ -969,10 +983,10 @@ function openDlg(t){
   $('#fDel').hidden=!t; $('#fDel').textContent=grpOwners.length>1?`Delete for all ${grpOwners.length}`:'Delete task'; syncRep(); syncSlack(); syncCo();
   $('#dlg').showModal(); $('#fTitle').focus();
 }
-$('#fDept').addEventListener('change',e=>{const d=e.target.value;fillOwners(d,editing?picked():picked().filter(k=>DM[d].includes(k)))});
+$('#fDept').addEventListener('change',e=>{const d=e.target.value, outPicked=[...document.querySelectorAll('#fOwners label[data-out] input:checked')].map(c=>c.value);fillOwners(d,editing?picked():picked().filter(k=>DM[d].includes(k)||outPicked.includes(k)))});
 $('#fOwners').addEventListener('change',syncSlack);
-$('#fAll').addEventListener('click',()=>{document.querySelectorAll('#fOwners input').forEach(c=>c.checked=true);syncSlack()});
-$('#fNone').addEventListener('click',()=>{document.querySelectorAll('#fOwners input').forEach(c=>c.checked=false);syncSlack()});
+$('#fAll').addEventListener('click',()=>{document.querySelectorAll('#fOwners label[data-pri] input').forEach(c=>c.checked=true);syncSlack()});
+$('#fNone').addEventListener('click',()=>{document.querySelectorAll('#fOwners input[type=checkbox]').forEach(c=>c.checked=false);syncSlack()});
 const newId=p=>(p||'t')+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 $('#fRep').addEventListener('change',syncRep);
 $('#frm').addEventListener('submit',async e=>{
