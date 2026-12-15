@@ -13,7 +13,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const TZ = Deno.env.get("TEAM_TIMEZONE") ?? "Asia/Kolkata";
-const SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "";
+const SECRET = (Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "").trim().replace(/^["'\s]+|["'\s]+$/g, "");
 const APP_URL = Deno.env.get("APP_URL") ?? "";
 const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
