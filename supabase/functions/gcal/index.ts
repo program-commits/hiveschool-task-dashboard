@@ -176,7 +176,8 @@ Deno.serve(async (req) => {
   if (action === "statusAll") {
     if (!me.is_admin) return json({ error: "Only an admin can do this." }, 403);
     const { data } = await admin.from("gcal_tokens").select("user_key,google_email,last_sync");
-    return json({ ready: ready(), people: data ?? [] });
+    const shape = { set: SECRET.length > 0, length: SECRET.length, prefixOk: SECRET.startsWith("GOCSPX-"), oddChars: /[^A-Za-z0-9_-]/.test(SECRET), looksLikeId: SECRET.includes("googleusercontent") };
+    return json({ ready: ready(), people: data ?? [], secret: shape });
   }
 
   if (!ready()) return json({ error: "Google Calendar is not fully set up yet. The admin needs to add the Google client secret in Supabase.", code: "setup" }, 400);
