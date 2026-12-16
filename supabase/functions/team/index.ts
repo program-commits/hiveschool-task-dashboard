@@ -1,6 +1,7 @@
 // Company task dashboard: server-side actions that need the service role.
 //   createPerson, resetPassword, removePerson, restorePerson  (admin only)
 //   setPhone                                                   (any team member, for themselves)
+//   slackTest (admin: check the token and DM yourself)
 //   notify                                                     (Slack DM for a task; allocator or admin)
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
@@ -100,8 +101,24 @@ Deno.serve(async (req) => {
     return json({ ok: true, phone });
   }
 
+  if (action === "slackTest") {
+    if (!me.is_admin) return json({ error: "Only an admin can do this." }, 403);
+    const tk = (Deno.env.get("SLACK_BOT_TOKEN") ?? "").trim();
+    if (!tk) return json({ ok: false, error: "There is no SLACK_BOT_TOKEN saved in Supabase yet." });
+    if (!tk.startsWith("xoxb-")) return json({ ok: false, error: "The saved SLACK_BOT_TOKEN does not start with xoxb-. Copy the Bot User OAuth Token, not another token." });
+    const a = await fetch("https://slack.com/api/auth.test", { method: "POST", headers: { Authorization: `Bearer ${tk}` } }).then((r) => r.json()).catch(() => ({}));
+    if (!a.ok) return json({ ok: false, error: `Slack did not accept the token (${a.error ?? "no answer"}).` });
+    if (!me.slack_id) return json({ ok: false, error: `The token works (workspace ${a.team}), but you have no Slack member ID saved, so there is nobody to message.` });
+    const r = await fetch("https://slack.com/api/chat.postMessage", {
+      method: "POST", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ channel: me.slack_id, text: `Test from the HiveSchool task dashboard. Slack is connected, and people will get a message here when they are given a task.` }),
+    }).then((x) => x.json()).catch(() => ({}));
+    if (!r.ok) return json({ ok: false, error: `The token works (workspace ${a.team}), but the message failed: ${r.error ?? "no answer"}.` });
+    return json({ ok: true, team: a.team, bot: a.user });
+  }
+
   if (action === "notify") {
-    const tokenSlack = Deno.env.get("SLACK_BOT_TOKEN");
+    const tokenSlack = (Deno.env.get("SLACK_BOT_TOKEN") ?? "").trim();
     const { data: t } = await admin.from("tasks").select("data").eq("id", String(body.id)).maybeSingle();
     if (!t) return json({ error: "Task not found." }, 404);
     const d = t.data as Record<string, any>;

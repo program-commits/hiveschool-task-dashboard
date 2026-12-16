@@ -826,7 +826,7 @@ function team(){
   h+=sec('cal','Connections','Settings that every login uses.')+card(`<div style="padding:18px;display:grid;gap:14px">
     <div><b>Google Calendar</b><div class="note">Paste the OAuth client ID from Google Cloud (APIs and Services, Credentials, OAuth client ID, type Web application, with this site’s address as an authorised JavaScript origin). It is not a secret. Once it is here, everyone can link their own calendar from their dashboard.</div><div class="note" style="margin-top:6px"><b style="color:${GC.ready?'var(--grn)':'var(--red)'}">${GC.ready?'Server side is ready.':'Server side not ready: add the Google client secret in Supabase as the Edge Function secret GOOGLE_CLIENT_SECRET.'}</b></div>${secShape()}
     <div class="frow" style="margin-top:8px"><input id="gcid" style="flex:1 1 320px" placeholder="1234567890-abc.apps.googleusercontent.com" value="${esc(gid)}"><button class="sm pri" data-a="savegcid">Save</button></div></div>
-    <div><b>Slack</b><div class="note">Slack messages are sent by a Slack app. Its bot token is kept in Supabase as the Edge Function secret SLACK_BOT_TOKEN, never in this page.</div></div></div>`);
+    <div><b>Slack</b><div class="note">Slack messages are sent by a Slack app. Its bot token is kept in Supabase as the Edge Function secret SLACK_BOT_TOKEN, never in this page.</div><div class="frow" style="margin-top:8px"><button class="sm" data-a="slacktest">Send me a test Slack message</button></div></div></div>`);
   return h;
 }
 function authView(){
@@ -1366,6 +1366,7 @@ async function onClick(e){
   if(a==='new')openDlg();
   else if(a==='nudgeoff'){nudgeOff=true;render()}
   else if(a==='gconnect'){b.disabled=true;gcConnectUI()}
+  else if(a==='slacktest'){b.disabled=true;toast('Sending a test message…');fn({action:'slackTest'}).then(r=>{toast(r.ok?`Sent. Check Slack for a message from ${r.bot||'the dashboard app'}.`:r.error)}).catch(e=>toast(e.message)).finally(()=>{b.disabled=false})}
   else if(a==='gsyncnow'){b.disabled=true;toast('Updating your Google Calendar…');fnG({action:'syncMine'}).then(r=>{toast(r.error?'Some tasks could not be updated: '+r.error:`Google Calendar is up to date${r.changed?` (${r.changed} change${r.changed>1?'s':''})`:''}`);gcStatus()}).catch(e=>{toast(e.message);gcStatus()})}
   else if(a==='gunlink'){if(!confirm('Unlink your Google Calendar? The dashboard will remove the events it added to your calendar.'))return;b.disabled=true;fnG({action:'disconnect'}).then(()=>{toast('Google Calendar unlinked');gcSynced=false;gcStatus()}).catch(e=>toast(e.message))}
   else if(a==='hidedone'){ls.set('ctd.hidedone',hideDone()?'0':'1');render()}
